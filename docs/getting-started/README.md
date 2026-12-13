@@ -94,12 +94,12 @@ Once the application is running on port 8080:
 
 Migration `000006` seeds two users:
 
-| Username | Role | Notes |
-|----------|------|-------|
-| `admin` | admin | Default admin account for `/admin-api` |
-| `terminal` | terminal | Default terminal device account for `/track` endpoints |
+| Username | Password | Role | Notes |
+|----------|----------|------|-------|
+| `admin` | `admin` | admin | Default admin account for `/admin-api` |
+| `terminal` | `terminal` | terminal | Default terminal device account for `/track` endpoints |
 
-> Passwords are set as bcrypt hashes in the migration. Change them in production.
+> ⚠️ These passwords are public. Change both before the instance is reachable by anyone else — see [Change the admin password](docker-image.md#change-the-admin-password).
 
 ## Useful Commands
 

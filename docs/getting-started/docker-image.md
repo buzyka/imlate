@@ -60,11 +60,11 @@ For iSAMS ERP integration variables see the [Configuration Reference](configurat
 
 ## Minimal `docker run` example
 
-Keep secrets in an env file instead of the command line, so they do not end up in your shell history:
+Keep secrets in an env file instead of the command line, so they do not end up in your shell history. The command below generates a random `AUTH_TOKEN_SECRET`; replace the `<...>` placeholders with your MySQL connection details:
 
 ```bash
-cat > imlate.env <<'EOF'
-AUTH_TOKEN_SECRET=<output of: openssl rand -hex 32>
+cat > imlate.env <<EOF
+AUTH_TOKEN_SECRET=$(openssl rand -hex 32)
 DATABASE_HOST=<mysql-host>
 DATABASE_USERNAME=<mysql-user>
 DATABASE_PASSWORD=<mysql-password>
@@ -89,16 +89,18 @@ Then log in and change the default passwords: see [First-run database initialisa
 
 ## Docker Compose example
 
-Create a `.env` file next to `docker-compose.yml`. Compose reads it automatically. **Do not commit it** to version control.
+Create a `.env` file next to `docker-compose.yml` with random passwords and secret. Compose reads it automatically. **Do not commit it** to version control.
 
-```dotenv
-# .env
+```bash
+cat > .env <<EOF
 IMLATE_VERSION=2.7.0
-MYSQL_ROOT_PASSWORD=<strong random password>
-MYSQL_PASSWORD=<strong random password>
-# at least 32 characters, e.g. the output of: openssl rand -hex 32
-AUTH_TOKEN_SECRET=<random secret>
+MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)
+MYSQL_PASSWORD=$(openssl rand -hex 24)
+AUTH_TOKEN_SECRET=$(openssl rand -hex 32)
+EOF
 ```
+
+If you write your own values instead, avoid `$` in them: Compose treats it as a variable reference.
 
 ```yaml
 services:
@@ -112,8 +114,9 @@ services:
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
-      # $$ makes the shell inside the container expand the variable, so the password is not written here
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u $$MYSQL_USER -p$$MYSQL_PASSWORD"]
+      # $$ makes the shell inside the container expand the variable, so the password is not written here.
+      # 127.0.0.1 forces TCP: it answers only once MySQL has finished its first-run initialisation.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u \"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\""]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -131,6 +134,7 @@ services:
       DATABASE_NAME: tracker
     volumes:
       - storage_data:/app/storage
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
@@ -194,7 +198,7 @@ On every start the application automatically applies any pending database migrat
 
 ### Change the admin password
 
-In the admin panel, or with the API:
+In the admin panel, or with the API (the example uses [`jq`](https://jqlang.org/) to read JSON responses):
 
 ```bash
 # 1. Log in with the default credentials
@@ -215,7 +219,15 @@ curl -X PUT "http://localhost:8080/admin-api/users/$USER_ID/password" \
 
 ### Change the terminal password
 
-Use the same `PUT /admin-api/users/{id}/password` call with the `terminal` user's id (list users with `GET /admin-api/users`). Alternatively, register the terminal again with `POST /register-terminal` and `"force_update": true`: it generates a new random password and returns it as `auth_token`. See the [API reference](../api/README.md).
+Use the same `PUT /admin-api/users/{id}/password` call with the `terminal` user's id (list users with `GET /admin-api/users`). Alternatively, register the terminal again: this generates a new random password and returns it as `auth_token`.
+
+```bash
+curl -X POST http://localhost:8080/register-terminal \
+  -H "Content-Type: application/json" \
+  -d '{"admin_login": "admin", "admin_password": "<admin-password>", "terminal_name": "terminal", "force_update": true}'
+```
+
+Either way, the old terminal password stops working immediately: update it on every tracking device that uses this terminal account. See the [API reference](../api/README.md).
 
 Migrations are idempotent — restarting the container against an already-initialised database is always safe, and it never resets changed passwords.
 

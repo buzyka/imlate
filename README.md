@@ -18,8 +18,9 @@ The quickest way to run imlate is with the pre-built Docker image — no Go tool
 Images are available for `linux/amd64` and `linux/arm64`. Pin a release version (see [Releases](https://github.com/buzyka/imlate/releases)) rather than `latest`.
 
 ```bash
-cat > imlate.env <<'EOF'
-AUTH_TOKEN_SECRET=<output of: openssl rand -hex 32>
+# generates a random AUTH_TOKEN_SECRET; fill in the <...> MySQL placeholders
+cat > imlate.env <<EOF
+AUTH_TOKEN_SECRET=$(openssl rand -hex 32)
 DATABASE_HOST=<mysql-host>
 DATABASE_USERNAME=<mysql-user>
 DATABASE_PASSWORD=<mysql-password>
