@@ -22,6 +22,8 @@ The application will be available at:
 - **Application**: http://localhost:8080
 - **MySQL**: localhost:3307 (user: trackme, password: trackme, database: tracker)
 
+> These credentials are for the local development environment only. To deploy the published image, follow [docs/getting-started/docker-image.md](../docs/getting-started/docker-image.md) and choose your own database user and passwords.
+
 ## Available Commands
 
 ### Environment Management

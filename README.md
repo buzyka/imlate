@@ -15,20 +15,23 @@ A visitor and student tracking system built with Go. Tracks sign-in/sign-out eve
 
 The quickest way to run imlate is with the pre-built Docker image — no Go toolchain or repository clone required.
 
-```bash
-docker pull ghcr.io/buzyka/imlate:latest
-```
+Images are available for `linux/amd64` and `linux/arm64`. Pin a release version (see [Releases](https://github.com/buzyka/imlate/releases)) rather than `latest`.
 
 ```bash
+# generates a random AUTH_TOKEN_SECRET; fill in the <...> MySQL placeholders
+cat > imlate.env <<EOF
+AUTH_TOKEN_SECRET=$(openssl rand -hex 32)
+DATABASE_HOST=<mysql-host>
+DATABASE_USERNAME=<mysql-user>
+DATABASE_PASSWORD=<mysql-password>
+DATABASE_NAME=tracker
+EOF
+
 docker run -d \
   --name imlate \
   -p 8080:8080 \
-  -e AUTH_TOKEN_SECRET="replace-with-at-least-32-character-secret" \
-  -e DATABASE_HOST="<mysql-host>" \
-  -e DATABASE_USERNAME="<mysql-user>" \
-  -e DATABASE_PASSWORD="<mysql-password>" \
-  -e DATABASE_NAME="tracker" \
-  ghcr.io/buzyka/imlate:latest
+  --env-file imlate.env \
+  ghcr.io/buzyka/imlate:2.7.0
 ```
 
 Verify it is running:
@@ -39,6 +42,8 @@ curl http://localhost:8080/ping
 ```
 
 The application requires an external **MySQL 8** database. Migrations are applied automatically on every start.
+
+On the first start two users are created: `admin` / `admin` and `terminal` / `terminal`. **Change both passwords immediately** — see [First-run database initialisation](docs/getting-started/docker-image.md#first-run-database-initialisation).
 
 For a full setup guide including a Docker Compose example, all environment variables, and persistent storage, see [docs/getting-started/docker-image.md](docs/getting-started/docker-image.md).
 

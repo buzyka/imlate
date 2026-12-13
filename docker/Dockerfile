@@ -49,6 +49,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsqlite3-0 \
     default-mysql-client \
     bash \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Go (minimal for tools)
@@ -74,5 +75,9 @@ RUN mkdir -p storage/img/visitors storage/img/students storage/output
 
 # Expose port
 EXPOSE 8080
+
+# Shell form so an APP_PORT override is honoured
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=5 \
+    CMD curl -fsS "http://localhost:${APP_PORT:-8080}/ping" > /dev/null || exit 1
 
 CMD ["./tracker"]

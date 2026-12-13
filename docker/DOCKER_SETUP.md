@@ -121,6 +121,8 @@ DATABASE_PASSWORD=trackme
 DATABASE_NAME=tracker
 ```
 
+> The `trackme` credentials are for the local development environment only. To deploy the published image, follow [docs/getting-started/docker-image.md](../docs/getting-started/docker-image.md) and choose your own database user and passwords.
+
 ## Development Workflow Example
 
 ```bash

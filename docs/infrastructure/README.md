@@ -45,9 +45,11 @@ On first start, MySQL creates:
 Multi-stage build:
 
 1. **Builder stage** (`golang:1.27-bookworm`) -- builds `swag` and `migrate` from [`tools/go.mod`](../../tools/go.mod), downloads dependencies, compiles binary `tracker` with version injection via `-ldflags`.
-2. **Runtime stage** (`debian:bookworm-slim`) -- minimal image with the binary, migrations, website assets, storage directories and the `swag`/`migrate` binaries from the builder. Runs `./tracker`.
+2. **Runtime stage** (`debian:bookworm-slim`) -- minimal image with the binary, migrations, website assets, storage directories and the `swag`/`migrate` binaries from the builder. Includes `curl` for the built-in `HEALTHCHECK` (`GET /ping` on `APP_PORT`). Runs `./tracker`.
 
 Build argument `APP_VERSION` defaults to `2.0.x-dev` and can be overridden at build time.
+
+Published images are multi-platform (`linux/amd64`, `linux/arm64`): [`ghcr-build-and-push.yml`](../../.github/workflows/ghcr-build-and-push.yml) builds both on an amd64 runner with QEMU, so the arm64 build is slower. The Dockerfile has no architecture-specific steps.
 
 ### Development (`docker/Dockerfile.dev`)
 
