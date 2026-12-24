@@ -161,6 +161,8 @@ func (a *AdminAPI) GetPostReportsVisits(req *PostReportsVisitsRequest) (*PostRep
 	}
 	toExclusive := toTime.AddDate(0, 0, 1)
 
+	a.ensureTodayRows(fromTime, toTime)
+
 	report, err := a.VisitDailyReportRepo.GetVisitReport(fromTime, toExclusive, filter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get visit report: %w", err)

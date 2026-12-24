@@ -16,6 +16,11 @@ func (m *VisitDailyReportRepositoryMock) EnsureDayRows(day time.Time) error {
 	return args.Error(0)
 }
 
+func (m *VisitDailyReportRepositoryMock) EnsureVisitorDayRow(visitorID int32, day time.Time) error {
+	args := m.Called(visitorID, day)
+	return args.Error(0)
+}
+
 func (m *VisitDailyReportRepositoryMock) RecalculateVisitorDay(visitorID int32, day time.Time) error {
 	args := m.Called(visitorID, day)
 	return args.Error(0)

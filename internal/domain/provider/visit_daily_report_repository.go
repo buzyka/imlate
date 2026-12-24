@@ -3,13 +3,18 @@ package provider
 import "time"
 
 // VisitDailyReportRepository manages the pre-aggregated per-visitor/per-day
-// visit report table. Rows are created lazily on the day's first tracking
-// event, kept up to date by a background worker, and finalized once per day by
-// a cron job. GetVisitReport reads the report directly from this table.
+// visit report table. Rows are created lazily on the day's first tracking event
+// or the first read of today's report, whichever comes first, kept up to date
+// by a background worker, and finalized once per day by a cron job.
+// GetVisitReport reads the report directly from this table.
 type VisitDailyReportRepository interface {
 	// EnsureDayRows creates empty rows for all active visitors for the given
-	// day if the day has no rows yet (lazy initialization on first event).
+	// day if the day has no rows yet (lazy initialization).
 	EnsureDayRows(day time.Time) error
+	// EnsureVisitorDayRow creates an empty row for a visitor added after the
+	// day was initialized. It does nothing when the day has no rows yet, so
+	// that EnsureDayRows still sees an uninitialized day and fills it in full.
+	EnsureVisitorDayRow(visitorID int32, day time.Time) error
 	// RecalculateVisitorDay recomputes a single visitor/day row from track
 	// events and upserts it.
 	RecalculateVisitorDay(visitorID int32, day time.Time) error
