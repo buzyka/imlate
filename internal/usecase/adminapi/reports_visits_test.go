@@ -8,6 +8,7 @@ import (
 
 	"github.com/buzyka/imlate/internal/domain/provider"
 	"github.com/buzyka/imlate/internal/domain/provider/providertest"
+	"github.com/buzyka/imlate/internal/infrastructure/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -328,4 +329,150 @@ func TestGetReportsVisits_DefaultPagination(t *testing.T) {
 	assert.Equal(t, 1, resp.Page)
 	assert.Equal(t, DefaultReportsVisitsPageSize, resp.Limit)
 	mockRepo.AssertExpectations(t)
+}
+
+// --- today's rows initialization ---
+
+func getReport(api *AdminAPI, from, to string) (int, error) {
+	resp, err := api.GetReportsVisits(from, to)
+	if err != nil {
+		return 0, err
+	}
+	return resp.Total, nil
+}
+
+func postReport(api *AdminAPI, from, to string) (int, error) {
+	resp, err := api.GetPostReportsVisits(&PostReportsVisitsRequest{From: from, To: to})
+	if err != nil {
+		return 0, err
+	}
+	return resp.Total, nil
+}
+
+// reportEndpoints lists both versions of the report, which must initialize
+// today's rows in the same way.
+var reportEndpoints = map[string]func(api *AdminAPI, from, to string) (int, error){
+	"GET":  getReport,
+	"POST": postReport,
+}
+
+func dayOffset(days int) string {
+	return util.Now().AddDate(0, 0, days).Format(time.DateOnly)
+}
+
+func isToday(day time.Time) bool {
+	return day.Format(time.DateOnly) == dayOffset(0)
+}
+
+func TestReportsVisits_RangeWithTodayEnsuresDayRowsBeforeRead(t *testing.T) {
+	ranges := []struct {
+		name     string
+		from, to int
+	}{
+		{"today only", 0, 0},
+		{"ends today", -7, 0},
+		{"starts today", 0, 3},
+		{"today inside", -1, 1},
+		{"reversed range", 1, -1},
+	}
+	for method, call := range reportEndpoints {
+		for _, r := range ranges {
+			t.Run(method+" "+r.name, func(t *testing.T) {
+				var calls []string
+				repo := new(providertest.VisitDailyReportRepositoryMock)
+				repo.On("EnsureDayRows", mock.MatchedBy(isToday)).
+					Run(func(mock.Arguments) { calls = append(calls, "ensure") }).Return(nil).Once()
+				repo.On("GetVisitReport", mock.Anything, mock.Anything, mock.Anything).
+					Run(func(mock.Arguments) { calls = append(calls, "read") }).
+					Return(&provider.VisitReportResult{Total: 3}, nil).Once()
+
+				total, err := call(&AdminAPI{VisitDailyReportRepo: repo}, dayOffset(r.from), dayOffset(r.to))
+
+				assert.NoError(t, err)
+				assert.Equal(t, 3, total)
+				assert.Equal(t, []string{"ensure", "read"}, calls)
+				repo.AssertExpectations(t)
+			})
+		}
+	}
+}
+
+func TestReportsVisits_RangeWithoutTodayDoesNotEnsureDayRows(t *testing.T) {
+	ranges := []struct {
+		name     string
+		from, to int
+	}{
+		{"ends yesterday", -7, -1},
+		{"starts tomorrow", 1, 7},
+	}
+	for method, call := range reportEndpoints {
+		for _, r := range ranges {
+			t.Run(method+" "+r.name, func(t *testing.T) {
+				repo := new(providertest.VisitDailyReportRepositoryMock)
+				repo.On("GetVisitReport", mock.Anything, mock.Anything, mock.Anything).
+					Return(&provider.VisitReportResult{Total: 3}, nil)
+
+				_, err := call(&AdminAPI{VisitDailyReportRepo: repo}, dayOffset(r.from), dayOffset(r.to))
+
+				assert.NoError(t, err)
+				repo.AssertNotCalled(t, "EnsureDayRows", mock.Anything)
+			})
+		}
+	}
+}
+
+func TestReportsVisits_EnsureDayRowsErrorIsLoggedAndReportReturned(t *testing.T) {
+	for method, call := range reportEndpoints {
+		t.Run(method, func(t *testing.T) {
+			repo := new(providertest.VisitDailyReportRepositoryMock)
+			repo.On("EnsureDayRows", mock.Anything).Return(errors.New("lock timeout"))
+			repo.On("GetVisitReport", mock.Anything, mock.Anything, mock.Anything).
+				Return(&provider.VisitReportResult{Total: 3}, nil)
+			logger, logs := util.NewTestLogger()
+
+			total, err := call(&AdminAPI{VisitDailyReportRepo: repo, Logger: logger}, dayOffset(0), dayOffset(0))
+
+			assert.NoError(t, err)
+			assert.Equal(t, 3, total)
+			assert.Contains(t, logs.String(), "ensure day rows failed")
+			assert.Contains(t, logs.String(), "lock timeout")
+			repo.AssertExpectations(t)
+		})
+	}
+}
+
+func TestReportsVisits_EnsureDayRowsErrorWithoutLoggerDoesNotPanic(t *testing.T) {
+	repo := new(providertest.VisitDailyReportRepositoryMock)
+	repo.On("EnsureDayRows", mock.Anything).Return(errors.New("lock timeout"))
+	repo.On("GetVisitReport", mock.Anything, mock.Anything, mock.Anything).
+		Return(&provider.VisitReportResult{Total: 3}, nil)
+
+	assert.NotPanics(t, func() {
+		_, err := postReport(&AdminAPI{VisitDailyReportRepo: repo}, dayOffset(0), dayOffset(0))
+		assert.NoError(t, err)
+	})
+}
+
+// "Today" is the calendar day in the app timezone. UTC+14 and UTC-12 are always
+// on different dates, so at least one of them differs from the UTC date.
+func TestReportsVisits_TodayFollowsAppTimezone(t *testing.T) {
+	t.Cleanup(func() { util.SetAppLocal(time.Local) })
+
+	for _, offsetHours := range []int{14, -12} {
+		loc := time.FixedZone("test", offsetHours*60*60)
+		util.SetAppLocal(loc)
+		localToday := time.Now().In(loc).Format(time.DateOnly)
+
+		repo := new(providertest.VisitDailyReportRepositoryMock)
+		repo.On("EnsureDayRows", mock.MatchedBy(func(day time.Time) bool {
+			return day.Format(time.DateOnly) == localToday
+		})).Return(nil).Once()
+		repo.On("GetVisitReport", mock.Anything, mock.Anything, mock.Anything).
+			Return(&provider.VisitReportResult{}, nil)
+
+		_, err := postReport(&AdminAPI{VisitDailyReportRepo: repo}, localToday, localToday)
+
+		assert.NoError(t, err)
+		repo.AssertExpectations(t)
+	}
 }

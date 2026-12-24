@@ -8,6 +8,7 @@ import (
 	"github.com/buzyka/imlate/internal/domain/entity"
 	"github.com/buzyka/imlate/internal/domain/provider"
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 )
 
 type AdminAPI struct {
@@ -17,6 +18,7 @@ type AdminAPI struct {
 	VisitDailyReportRepo provider.VisitDailyReportRepository `container:"type"`
 	RefreshTokenRepo     provider.RefreshTokenRepository     `container:"type"`
 	Config               *config.Config                      `container:"type"`
+	Logger               *zap.SugaredLogger                  `container:"type"`
 }
 
 func (a *AdminAPI) GetCurrentUser(userID uuid.UUID) (*entity.User, error) {

@@ -14,20 +14,22 @@ import (
 	"github.com/buzyka/imlate/internal/domain/provider"
 	"github.com/buzyka/imlate/internal/infrastructure/imageutil"
 	"github.com/buzyka/imlate/internal/infrastructure/integration/isams"
+	"github.com/buzyka/imlate/internal/infrastructure/util"
 	"go.uber.org/zap"
 )
 
 const PageSize = 100
 
 type StudentSync struct {
-	Config             *config.Config             `container:"type"`
-	ERPFactory         erp.Factory                `container:"type"`
-	VisitorRepo        provider.VisitorRepository `container:"type"`
-	Logger             *zap.SugaredLogger         `container:"type"`
-	currentVisitors    []*entity.Visitor
-	ctx                context.Context
-	currentClient      erp.Client
-	yearGroupDivisions map[int32][]int32
+	Config               *config.Config                      `container:"type"`
+	ERPFactory           erp.Factory                         `container:"type"`
+	VisitorRepo          provider.VisitorRepository          `container:"type"`
+	VisitDailyReportRepo provider.VisitDailyReportRepository `container:"type"`
+	Logger               *zap.SugaredLogger                  `container:"type"`
+	currentVisitors      []*entity.Visitor
+	ctx                  context.Context
+	currentClient        erp.Client
+	yearGroupDivisions   map[int32][]int32
 }
 
 func (s *StudentSync) cleanUpSyncSession() {
@@ -283,9 +285,24 @@ func (s *StudentSync) SaveStudent(student isams.Student) (updated bool, err erro
 	// and set visitor.Id if exists
 	if !s.IsUpToDate(visitor) {
 		s.Logger.Infof("Saving student visitor: ERP ID %d, Name: %s", visitor.ErpID, visitor.FullName)
-		return true, s.VisitorRepo.SaveVisitor(visitor)
+		isNew := visitor.Id == 0
+		if err := s.VisitorRepo.SaveVisitor(visitor); err != nil {
+			return true, err
+		}
+		if isNew {
+			s.ensureTodayRow(visitor.Id)
+		}
+		return true, nil
 	}
 	return false, nil
+}
+
+func (s *StudentSync) ensureTodayRow(visitorID int32) {
+	today := util.Now()
+	if err := s.VisitDailyReportRepo.EnsureVisitorDayRow(visitorID, today); err != nil {
+		s.Logger.Errorw("sync student: ensure visitor day row failed",
+			"visitorID", visitorID, "day", today.Format(time.DateOnly), "error", err)
+	}
 }
 
 func (s *StudentSync) IsUpToDate(newVisitor *entity.Visitor) bool {

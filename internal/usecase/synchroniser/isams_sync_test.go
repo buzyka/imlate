@@ -113,6 +113,13 @@ func (m *MockERPClient) GetStudentPhoto(schoolID string) (*isams.StudentPhotoRes
 	return args.Get(0).(*isams.StudentPhotoResponse), args.Error(1)
 }
 
+// newReportRepoMock accepts any report row insert, for tests that are not about it.
+func newReportRepoMock() *providertest.VisitDailyReportRepositoryMock {
+	m := new(providertest.VisitDailyReportRepositoryMock)
+	m.On("EnsureVisitorDayRow", mock.Anything, mock.Anything).Return(nil).Maybe()
+	return m
+}
+
 func TestCleanUpSyncSession(t *testing.T) {
 	t.Parallel()
 	erpClient := new(MockERPClient)
@@ -171,9 +178,10 @@ func TestSyncAllStudents_Success(t *testing.T) {
 	mockRepo := new(providertest.VisitorRepositoryMock)
 
 	sync := &StudentSync{
-		ERPFactory:  mockFactory,
-		VisitorRepo: mockRepo,
-		Logger:      zap.NewNop().Sugar(),
+		VisitDailyReportRepo: newReportRepoMock(),
+		ERPFactory:           mockFactory,
+		VisitorRepo:          mockRepo,
+		Logger:               zap.NewNop().Sugar(),
 	}
 
 	// Setup expectations
@@ -340,9 +348,10 @@ func TestSyncAllStudents_Pagination(t *testing.T) {
 	mockRepo := new(providertest.VisitorRepositoryMock)
 
 	sync := &StudentSync{
-		ERPFactory:  mockFactory,
-		VisitorRepo: mockRepo,
-		Logger:      zap.NewNop().Sugar(),
+		VisitDailyReportRepo: newReportRepoMock(),
+		ERPFactory:           mockFactory,
+		VisitorRepo:          mockRepo,
+		Logger:               zap.NewNop().Sugar(),
 	}
 
 	mockFactory.On("NewClient", mock.Anything).Return(mockClient, nil)
@@ -472,10 +481,11 @@ func TestSaveStudent_NewVisitor(t *testing.T) {
 	mockClient := new(MockERPClient)
 
 	sync := &StudentSync{
-		VisitorRepo:        mockRepo,
-		currentClient:      mockClient,
-		Logger:             zap.NewNop().Sugar(),
-		yearGroupDivisions: make(map[int32][]int32),
+		VisitDailyReportRepo: newReportRepoMock(),
+		VisitorRepo:          mockRepo,
+		currentClient:        mockClient,
+		Logger:               zap.NewNop().Sugar(),
+		yearGroupDivisions:   make(map[int32][]int32),
 	}
 	sync.currentVisitors = []*entity.Visitor{}
 
@@ -503,10 +513,11 @@ func TestSaveStudent_InvalidTimeFormat(t *testing.T) {
 	mockRepo := new(providertest.VisitorRepositoryMock)
 	mockClient := new(MockERPClient)
 	sync := &StudentSync{
-		VisitorRepo:        mockRepo,
-		currentClient:      mockClient,
-		Logger:             zap.NewNop().Sugar(),
-		yearGroupDivisions: make(map[int32][]int32),
+		VisitDailyReportRepo: newReportRepoMock(),
+		VisitorRepo:          mockRepo,
+		currentClient:        mockClient,
+		Logger:               zap.NewNop().Sugar(),
+		yearGroupDivisions:   make(map[int32][]int32),
 	}
 	sync.currentVisitors = []*entity.Visitor{}
 
@@ -1262,10 +1273,11 @@ func TestSaveStudent_FormGroupFromISAMSResponse(t *testing.T) {
 	})).Once().Return(nil)
 
 	sync := &StudentSync{
-		VisitorRepo:        vRMock,
-		yearGroupDivisions: map[int32][]int32{3: {1}, 4: {1}},
-		currentVisitors:    []*entity.Visitor{},
-		Logger:             zap.NewNop().Sugar(),
+		VisitDailyReportRepo: newReportRepoMock(),
+		VisitorRepo:          vRMock,
+		yearGroupDivisions:   map[int32][]int32{3: {1}, 4: {1}},
+		currentVisitors:      []*entity.Visitor{},
+		Logger:               zap.NewNop().Sugar(),
 	}
 
 	for _, student := range students {
@@ -1351,4 +1363,74 @@ func TestSaveStudent_SameFormGroupNoUpdate(t *testing.T) {
 	assert.NoError(t, err)
 	assert.False(t, updated)
 	vRMock.AssertNotCalled(t, "SaveVisitor", mock.Anything)
+}
+
+// --- today's report row ---
+
+func newReportRowSync(visitorRepo *providertest.VisitorRepositoryMock, reportRepo *providertest.VisitDailyReportRepositoryMock) *StudentSync {
+	return &StudentSync{
+		VisitorRepo:          visitorRepo,
+		VisitDailyReportRepo: reportRepo,
+		yearGroupDivisions:   map[int32][]int32{4: {1}},
+		Logger:               zap.NewNop().Sugar(),
+	}
+}
+
+func TestSaveStudent_NewStudentIsAddedToTodaysReport(t *testing.T) {
+	visitorRepo := new(providertest.VisitorRepositoryMock)
+	reportRepo := new(providertest.VisitDailyReportRepositoryMock)
+	visitorRepo.On("SaveVisitor", mock.Anything).Run(func(args mock.Arguments) {
+		args.Get(0).(*entity.Visitor).Id = 55
+	}).Return(nil)
+	reportRepo.On("EnsureVisitorDayRow", int32(55), mock.MatchedBy(func(day time.Time) bool {
+		return day.Format(time.DateOnly) == util.Now().Format(time.DateOnly)
+	})).Return(nil).Once()
+
+	updated, err := newReportRowSync(visitorRepo, reportRepo).SaveStudent(formGroupTestStudents(t)[1])
+
+	assert.NoError(t, err)
+	assert.True(t, updated)
+	reportRepo.AssertExpectations(t)
+}
+
+func TestSaveStudent_ReportRowErrorIsLoggedNotReturned(t *testing.T) {
+	visitorRepo := new(providertest.VisitorRepositoryMock)
+	reportRepo := new(providertest.VisitDailyReportRepositoryMock)
+	visitorRepo.On("SaveVisitor", mock.Anything).Return(nil)
+	reportRepo.On("EnsureVisitorDayRow", mock.Anything, mock.Anything).Return(errors.New("lock timeout"))
+	sync := newReportRowSync(visitorRepo, reportRepo)
+	logger, logs := util.NewTestLogger()
+	sync.Logger = logger
+
+	updated, err := sync.SaveStudent(formGroupTestStudents(t)[1])
+
+	assert.NoError(t, err)
+	assert.True(t, updated)
+	assert.Contains(t, logs.String(), "ensure visitor day row failed")
+	assert.Contains(t, logs.String(), "lock timeout")
+}
+
+func TestSaveStudent_ExistingStudentDoesNotTouchReport(t *testing.T) {
+	visitorRepo := new(providertest.VisitorRepositoryMock)
+	reportRepo := new(providertest.VisitDailyReportRepositoryMock)
+	visitorRepo.On("SaveVisitor", mock.Anything).Return(nil)
+	sync := newReportRowSync(visitorRepo, reportRepo)
+	sync.currentVisitors = []*entity.Visitor{existingFormGroupVisitor(strPtr("4 A"))}
+
+	updated, err := sync.SaveStudent(formGroupTestStudents(t)[1])
+
+	assert.NoError(t, err)
+	assert.True(t, updated)
+	reportRepo.AssertNotCalled(t, "EnsureVisitorDayRow", mock.Anything, mock.Anything)
+}
+
+func TestSaveStudent_SaveErrorDoesNotTouchReport(t *testing.T) {
+	visitorRepo := new(providertest.VisitorRepositoryMock)
+	reportRepo := new(providertest.VisitDailyReportRepositoryMock)
+	visitorRepo.On("SaveVisitor", mock.Anything).Return(errors.New("save error"))
+
+	_, err := newReportRowSync(visitorRepo, reportRepo).SaveStudent(formGroupTestStudents(t)[1])
+
+	assert.EqualError(t, err, "save error")
+	reportRepo.AssertNotCalled(t, "EnsureVisitorDayRow", mock.Anything, mock.Anything)
 }
