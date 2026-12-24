@@ -1,8 +1,10 @@
 package repository
 
 import (
+	"database/sql/driver"
 	"errors"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -437,6 +439,18 @@ func expectCount(mock sqlmock.Sqlmock, total int) {
 		WillReturnRows(sqlmock.NewRows([]string{"cnt"}).AddRow(total))
 }
 
+func expectStatusCounts(mock sqlmock.Sqlmock, notSigned, signedIn, signedOut int) {
+	mock.ExpectQuery(q(reportStatusCountsSelect + " FROM visit_daily_report")).
+		WillReturnRows(statusCountsRows(notSigned, signedIn, signedOut))
+}
+
+// statusCountsRows returns the counts as strings, the way the MySQL driver
+// delivers the DECIMAL produced by SUM.
+func statusCountsRows(notSigned, signedIn, signedOut int) *sqlmock.Rows {
+	return sqlmock.NewRows([]string{"not_signed", "signed_in", "signed_out"}).
+		AddRow([]byte(strconv.Itoa(notSigned)), []byte(strconv.Itoa(signedIn)), []byte(strconv.Itoa(signedOut)))
+}
+
 func baseFilter() provider.VisitReportFilter {
 	return provider.VisitReportFilter{Page: 1, PageSize: 20}
 }
@@ -448,6 +462,7 @@ func TestGetVisitReport_Success(t *testing.T) {
 	out := day.Add(14 * time.Hour)
 
 	expectCount(mock, 1)
+	expectStatusCounts(mock, 0, 0, 0)
 	mock.ExpectQuery(q("r.clear_minutes_inside")).
 		WillReturnRows(sqlmock.NewRows(reportColumns).AddRow(
 			day, int32(25), "John", "Smith", "j@x.io", "img.png",
@@ -481,6 +496,7 @@ func TestGetVisitReport_NullFields(t *testing.T) {
 	day := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
 
 	expectCount(mock, 1)
+	expectStatusCounts(mock, 0, 0, 0)
 	mock.ExpectQuery(q("r.clear_minutes_inside")).
 		WillReturnRows(sqlmock.NewRows(reportColumns).AddRow(
 			day, int32(7), "No", "Show", nil, nil,
@@ -506,6 +522,7 @@ func TestGetVisitReport_EmptyResult(t *testing.T) {
 	repo, mock := newReportRepo(t)
 	day := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
 	expectCount(mock, 0)
+	expectStatusCounts(mock, 0, 0, 0)
 	mock.ExpectQuery(q("r.clear_minutes_inside")).
 		WillReturnRows(sqlmock.NewRows(reportColumns))
 
@@ -525,9 +542,80 @@ func TestGetVisitReport_CountError(t *testing.T) {
 	assert.Nil(t, res)
 }
 
+func TestGetVisitReport_StatusCountsError(t *testing.T) {
+	repo, mock := newReportRepo(t)
+	countsErr := errors.New("counts failed")
+	expectCount(mock, 3)
+	mock.ExpectQuery(q("SUM(")).WillReturnError(countsErr)
+
+	res, err := repo.GetVisitReport(time.Now(), time.Now(), baseFilter())
+	assert.ErrorIs(t, err, countsErr)
+	assert.Contains(t, err.Error(), "status counts query failed")
+	assert.Nil(t, res)
+}
+
+// The trailing "$" proves that nothing, in particular no sign status condition,
+// follows the visitor filters in the counts query.
+func TestGetVisitReport_StatusCounts(t *testing.T) {
+	isStudent := true
+	const baseWhere = " FROM visit_daily_report r JOIN visitors v ON v.id = r.visitor_id" +
+		" WHERE r.day >= ? AND r.day < ? AND v.deleted_at IS NULL"
+	visitorFilter := provider.VisitReportFilter{
+		IsStudent: &isStudent, YearGroups: []int{2, 3}, FormGroups: []string{"2 B"},
+	}
+	visitorWhere := " AND v.is_student = ? AND v.year_group IN (?, ?) AND v.form_group IN (?)"
+	visitorArgs := []driver.Value{true, 2, 3, "2 B"}
+	withStatus := visitorFilter
+	withStatus.SignStatuses = []string{"signed_in"}
+
+	cases := []struct {
+		name        string
+		filter      provider.VisitReportFilter
+		where       string
+		statusWhere string
+		args        []driver.Value
+		total       int
+	}{
+		{name: "no filters", total: 2000},
+		{name: "visitor filters", filter: visitorFilter, where: visitorWhere, args: visitorArgs, total: 2000},
+		{
+			name: "sign status only", filter: provider.VisitReportFilter{SignStatuses: []string{"signed_in"}},
+			statusWhere: " AND " + signedInCondition, total: 800,
+		},
+		{
+			name: "visitor filters and sign status", filter: withStatus, where: visitorWhere,
+			statusWhere: " AND " + signedInCondition, args: visitorArgs, total: 800,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, mock := newReportRepo(t)
+			day := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+			tc.filter.Page, tc.filter.PageSize = 1, 20
+			args := append([]driver.Value{"2026-03-10", "2026-03-11"}, tc.args...)
+
+			mock.ExpectQuery("^" + q("SELECT COUNT(*)"+baseWhere+tc.where+tc.statusWhere) + "$").
+				WithArgs(args...).
+				WillReturnRows(sqlmock.NewRows([]string{"cnt"}).AddRow(tc.total))
+			mock.ExpectQuery("^" + q(reportStatusCountsSelect+baseWhere+tc.where) + "$").
+				WithArgs(args...).
+				WillReturnRows(statusCountsRows(1000, 800, 200))
+			mock.ExpectQuery(q("r.clear_minutes_inside" + baseWhere + tc.where + tc.statusWhere + " ORDER BY")).
+				WillReturnRows(sqlmock.NewRows(reportColumns))
+
+			res, err := repo.GetVisitReport(day, day.AddDate(0, 0, 1), tc.filter)
+			require.NoError(t, err)
+			assert.Equal(t, tc.total, res.Total)
+			assert.Equal(t, provider.VisitReportStatusCounts{SignedIn: 800, SignedOut: 200, NotSigned: 1000}, res.StatusCounts)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
 func TestGetVisitReport_DataQueryError(t *testing.T) {
 	repo, mock := newReportRepo(t)
 	expectCount(mock, 3)
+	expectStatusCounts(mock, 0, 0, 0)
 	mock.ExpectQuery(q("r.clear_minutes_inside")).
 		WillReturnError(errors.New("data failed"))
 
@@ -539,6 +627,7 @@ func TestGetVisitReport_DataQueryError(t *testing.T) {
 func TestGetVisitReport_ScanError(t *testing.T) {
 	repo, mock := newReportRepo(t)
 	expectCount(mock, 1)
+	expectStatusCounts(mock, 0, 0, 0)
 	mock.ExpectQuery(q("r.clear_minutes_inside")).
 		WillReturnRows(sqlmock.NewRows(reportColumns).AddRow(
 			"not-a-time", int32(25), "John", "Smith", "e", "i",
@@ -555,6 +644,7 @@ func TestGetVisitReport_RowsErr(t *testing.T) {
 	repo, mock := newReportRepo(t)
 	day := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
 	expectCount(mock, 1)
+	expectStatusCounts(mock, 0, 0, 0)
 	mock.ExpectQuery(q("r.clear_minutes_inside")).
 		WillReturnRows(sqlmock.NewRows(reportColumns).AddRow(
 			day, int32(25), "John", "Smith", "e", "i",
@@ -597,6 +687,31 @@ func TestBuildVisitorFilters_FormGroups(t *testing.T) {
 	})
 	assert.Equal(t, " AND v.form_group IN (?, ?)", clause)
 	assert.Equal(t, []interface{}{"2 A", "2 B"}, args)
+}
+
+// The column, the filter and the counts must share one definition per status;
+// otherwise the counts would not match the rows in the table.
+func TestSignStatusConditions_SharedByColumnFilterAndCounts(t *testing.T) {
+	conditions := map[string]string{
+		"not_signed": notSignedCondition,
+		"signed_in":  signedInCondition,
+		"signed_out": signedOutCondition,
+	}
+	assert.Equal(t, conditions, signStatusReportConditions)
+	for status, condition := range conditions {
+		assert.Contains(t, reportSelectColumns, "WHEN "+condition+" THEN '"+status+"'")
+		assert.Contains(t, reportStatusCountsSelect, "COALESCE(SUM("+condition+"), 0)")
+	}
+	assert.Contains(t, signedOutCondition, "r.last_status IS NULL")
+}
+
+// GetVisitReport scans the counts by position, so their order is part of the contract.
+func TestReportStatusCountsSelect_ColumnOrder(t *testing.T) {
+	assert.Equal(t, "SELECT"+
+		" COALESCE(SUM(r.visits_count = 0), 0),"+
+		" COALESCE(SUM((r.visits_count > 0 AND r.last_status = 'sign_in')), 0),"+
+		" COALESCE(SUM((r.visits_count > 0 AND (r.last_status = 'sign_out' OR r.last_status IS NULL))), 0)",
+		reportStatusCountsSelect)
 }
 
 func TestBuildSignStatusWhere(t *testing.T) {
@@ -651,6 +766,9 @@ func TestGetVisitReport_WithFormGroupFilter(t *testing.T) {
 	mock.ExpectQuery(q("SELECT COUNT(*) FROM visit_daily_report r JOIN visitors v ON v.id = r.visitor_id WHERE r.day >= ? AND r.day < ? AND v.deleted_at IS NULL AND v.is_student = ? AND v.year_group IN (?) AND v.form_group IN (?)")).
 		WithArgs("2026-03-10", "2026-03-11", true, 2, "2 B").
 		WillReturnRows(sqlmock.NewRows([]string{"cnt"}).AddRow(0))
+	mock.ExpectQuery(q("SUM(")).
+		WithArgs("2026-03-10", "2026-03-11", true, 2, "2 B").
+		WillReturnRows(statusCountsRows(0, 0, 0))
 	mock.ExpectQuery(q("AND v.form_group IN (?)")).
 		WithArgs("2026-03-10", "2026-03-11", true, 2, "2 B", 20, 0).
 		WillReturnRows(sqlmock.NewRows(reportColumns))
@@ -677,6 +795,7 @@ func TestGetVisitReport_WithFiltersAndOrder(t *testing.T) {
 
 	mock.ExpectQuery(q("SELECT COUNT(*) FROM visit_daily_report")).
 		WillReturnRows(sqlmock.NewRows([]string{"cnt"}).AddRow(6))
+	expectStatusCounts(mock, 4, 5, 1)
 	mock.ExpectQuery(q("ORDER BY v.surname DESC")).
 		WillReturnRows(sqlmock.NewRows(reportColumns))
 
