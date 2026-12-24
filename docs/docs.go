@@ -1583,6 +1583,20 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_buzyka_imlate_internal_domain_provider.VisitReportStatusCounts": {
+            "type": "object",
+            "properties": {
+                "not_signed": {
+                    "type": "integer"
+                },
+                "signed_in": {
+                    "type": "integer"
+                },
+                "signed_out": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_buzyka_imlate_internal_http_controller_adminapi.AuthErrorResponse": {
             "type": "object",
             "properties": {
@@ -2044,7 +2058,16 @@ const docTemplate = `{
                 "page": {
                     "type": "integer"
                 },
+                "status_counts": {
+                    "description": "StatusCounts is the number of rows per sign status for the requested date range and\nvisitor filters. It does not depend on the sign_status filter or on paging, so the sum\nequals total only when sign_status is not set.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_buzyka_imlate_internal_domain_provider.VisitReportStatusCounts"
+                        }
+                    ]
+                },
                 "total": {
+                    "description": "Total is the number of rows matching all filters, including sign_status.",
                     "type": "integer"
                 },
                 "total_pages": {

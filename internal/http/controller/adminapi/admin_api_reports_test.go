@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 func setupReportsTest() (*providertest.VisitDailyReportRepositoryMock, *AdminAPIController) {
@@ -250,4 +251,40 @@ func TestVisitsReportsPostHandler_FormGroupFilter(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), `"form_group":"2 B"`)
 	mockRepo.AssertExpectations(t)
+}
+
+func TestVisitsReportsPostHandler_StatusCounts(t *testing.T) {
+	cases := []struct {
+		name   string
+		counts provider.VisitReportStatusCounts
+		want   string
+	}{
+		{
+			name:   "counts from the report",
+			counts: provider.VisitReportStatusCounts{SignedIn: 812, SignedOut: 64, NotSigned: 1181},
+			want:   `{"signed_in":812,"signed_out":64,"not_signed":1181}`,
+		},
+		{name: "empty report has zeros", want: `{"signed_in":0,"signed_out":0,"not_signed":0}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mockRepo, controller := setupReportsTest()
+			mockRepo.On("GetVisitReport", mock.Anything, mock.Anything, mock.Anything).
+				Return(&provider.VisitReportResult{StatusCounts: tc.counts}, nil)
+
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/admin-api/reports/visits",
+				bytes.NewBufferString(`{"from":"2026-04-01","to":"2026-04-01"}`))
+			c.Request.Header.Set("Content-Type", "application/json")
+
+			controller.VisitsReportsPostHandler()(c)
+
+			assert.Equal(t, http.StatusOK, w.Code)
+			var body map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			assert.JSONEq(t, tc.want, string(body["status_counts"]))
+			mockRepo.AssertExpectations(t)
+		})
+	}
 }
