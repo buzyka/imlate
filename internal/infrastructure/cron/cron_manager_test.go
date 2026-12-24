@@ -210,6 +210,9 @@ func TestRunCron_WhenERPIntegrated_ReturnsStopFuncAndNoError(t *testing.T) {
 	})
 	container.MustSingleton(container.Global, func() *zap.SugaredLogger { return zap.NewNop().Sugar() })
 	container.MustSingleton(container.Global, func() provider.VisitorRepository { return &visitorRepoSpy{} })
+	container.MustSingleton(container.Global, func() provider.VisitDailyReportRepository {
+		return new(providertest.VisitDailyReportRepositoryMock)
+	})
 	container.MustSingleton(container.Global, func() erp.Factory { return &stubERPFactory{} })
 
 	cfg := &config.Config{
@@ -245,6 +248,9 @@ func TestRunCron_WithCustomCronSchedules(t *testing.T) {
 	})
 	container.MustSingleton(container.Global, func() *zap.SugaredLogger { return zap.NewNop().Sugar() })
 	container.MustSingleton(container.Global, func() provider.VisitorRepository { return &visitorRepoSpy{} })
+	container.MustSingleton(container.Global, func() provider.VisitDailyReportRepository {
+		return new(providertest.VisitDailyReportRepositoryMock)
+	})
 	container.MustSingleton(container.Global, func() erp.Factory { return &stubERPFactory{} })
 
 	cfg := &config.Config{
@@ -280,6 +286,9 @@ func TestRegisterJobs_WithDefaultSchedules(t *testing.T) {
 	})
 	container.MustSingleton(container.Global, func() *zap.SugaredLogger { return zap.NewNop().Sugar() })
 	container.MustSingleton(container.Global, func() provider.VisitorRepository { return &visitorRepoSpy{} })
+	container.MustSingleton(container.Global, func() provider.VisitDailyReportRepository {
+		return new(providertest.VisitDailyReportRepositoryMock)
+	})
 	container.MustSingleton(container.Global, func() erp.Factory { return &stubERPFactory{} })
 
 	s, err := gocron.NewScheduler()
@@ -310,6 +319,9 @@ func TestRegisterJobs_WithInvalidCronExpression(t *testing.T) {
 	})
 	container.MustSingleton(container.Global, func() *zap.SugaredLogger { return zap.NewNop().Sugar() })
 	container.MustSingleton(container.Global, func() provider.VisitorRepository { return &visitorRepoSpy{} })
+	container.MustSingleton(container.Global, func() provider.VisitDailyReportRepository {
+		return new(providertest.VisitDailyReportRepositoryMock)
+	})
 	container.MustSingleton(container.Global, func() erp.Factory { return &stubERPFactory{} })
 
 	s, err := gocron.NewScheduler()

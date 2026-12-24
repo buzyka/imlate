@@ -31,10 +31,10 @@ func dayBounds(day time.Time) (start, end string) {
 }
 
 // EnsureDayRows creates empty rows for all active visitors for the given day if
-// the day has no rows yet. It is used on the hot path (first event of the day)
-// and short-circuits once any row exists to avoid scanning all visitors on
-// every event. Use insertMissingDayRows directly when rows must be created
-// unconditionally (e.g. at finalization).
+// the day has no rows yet. It is used on hot paths (first event of the day,
+// reads of today's report) and short-circuits once any row exists to avoid
+// scanning all visitors on every event. Use insertMissingDayRows directly when
+// rows must be created unconditionally (e.g. at finalization).
 func (r *VisitDailyReport) EnsureDayRows(day time.Time) error {
 	dayStr := day.Format(dayLayout)
 
@@ -60,6 +60,24 @@ func (r *VisitDailyReport) insertMissingDayRows(dayStr string) error {
 	)
 	if err != nil {
 		return fmt.Errorf("ensure day rows insert failed: %w", err)
+	}
+	return nil
+}
+
+// EnsureVisitorDayRow inserts an empty row for the visitor if the day already
+// has rows. The EXISTS guard matters: a lone row in an otherwise empty day would
+// make EnsureDayRows short-circuit and leave every other visitor out. INSERT
+// IGNORE keeps a row that is already there untouched.
+func (r *VisitDailyReport) EnsureVisitorDayRow(visitorID int32, day time.Time) error {
+	dayStr := day.Format(dayLayout)
+	_, err := r.Connection.Exec(
+		`INSERT IGNORE INTO visit_daily_report (day, visitor_id, visits_count)
+		SELECT ?, ?, 0 FROM DUAL
+		WHERE EXISTS (SELECT 1 FROM visit_daily_report WHERE day = ? LIMIT 1)`,
+		dayStr, visitorID, dayStr,
+	)
+	if err != nil {
+		return fmt.Errorf("ensure visitor day row insert failed: %w", err)
 	}
 	return nil
 }

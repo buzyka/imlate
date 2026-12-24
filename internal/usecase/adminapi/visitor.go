@@ -10,6 +10,7 @@ import (
 
 	"github.com/buzyka/imlate/internal/domain/entity"
 	"github.com/buzyka/imlate/internal/infrastructure/imageutil"
+	"github.com/buzyka/imlate/internal/infrastructure/util"
 )
 
 type VisitorResponse struct {
@@ -162,6 +163,12 @@ func (a *AdminAPI) CreateVisitor(name, surname string, isStudent bool, grade *in
 
 	if err := a.VisitorRepo.SaveVisitor(visitor); err != nil {
 		return nil, fmt.Errorf("failed to create visitor: %w", err)
+	}
+
+	today := util.Now()
+	if err := a.VisitDailyReportRepo.EnsureVisitorDayRow(visitor.Id, today); err != nil {
+		a.logError("create visitor: ensure visitor day row failed",
+			"visitor_id", visitor.Id, "day", today.Format(time.DateOnly), "error", err)
 	}
 
 	for _, key := range keys {

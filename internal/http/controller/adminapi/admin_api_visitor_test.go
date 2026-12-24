@@ -24,8 +24,11 @@ func intPtr(i int) *int { return &i }
 
 func setupVisitorTest() (*providertest.VisitorRepositoryMock, *AdminAPIController) {
 	mockRepo := new(providertest.VisitorRepositoryMock)
+	reportRepo := new(providertest.VisitDailyReportRepositoryMock)
+	reportRepo.On("EnsureVisitorDayRow", mock.Anything, mock.Anything).Return(nil).Maybe()
 	api := &usecase.AdminAPI{
-		VisitorRepo: mockRepo,
+		VisitorRepo:          mockRepo,
+		VisitDailyReportRepo: reportRepo,
 		Config: &config.Config{
 			VisitorImageDir:       "/tmp/test-visitor-images",
 			VisitorImageURLPrefix: "/assets/img/visitors",
