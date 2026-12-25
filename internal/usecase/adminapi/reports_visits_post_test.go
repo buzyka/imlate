@@ -3,6 +3,7 @@ package adminapi
 import (
 	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -756,4 +757,52 @@ func TestGetPostReportsVisits_StatusCounts(t *testing.T) {
 	assert.Equal(t, 800, resp.Total)
 	assert.Equal(t, counts, resp.StatusCounts)
 	mockRepo.AssertExpectations(t)
+}
+
+func TestGetPostReportsVisits_SurnameFilter(t *testing.T) {
+	cases := []struct {
+		name    string
+		surname string
+		want    string
+	}{
+		{name: "passed as is", surname: "love", want: "love"},
+		{name: "trimmed, inner space kept", surname: " \t van Dijk\n", want: "van Dijk"},
+		{name: "empty means no filter", surname: "", want: ""},
+		{name: "blank means no filter", surname: "   ", want: ""},
+		{name: "wildcards are left to the repository", surname: "%", want: "%"},
+		{name: "64 characters", surname: strings.Repeat("a", 64), want: strings.Repeat("a", 64)},
+		{name: "64 two-byte characters", surname: strings.Repeat("я", 64), want: strings.Repeat("я", 64)},
+		{name: "spaces do not count", surname: " " + strings.Repeat("a", 64) + " ", want: strings.Repeat("a", 64)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mockRepo := new(providertest.VisitDailyReportRepositoryMock)
+			mockRepo.On("GetVisitReport", mock.Anything, mock.Anything,
+				mock.MatchedBy(func(f provider.VisitReportFilter) bool { return f.Surname == tc.want }),
+			).Return(emptyReportResult(), nil)
+
+			api := &AdminAPI{VisitDailyReportRepo: mockRepo}
+			_, err := api.GetPostReportsVisits(&PostReportsVisitsRequest{
+				From: "2026-04-01", To: "2026-04-01",
+				Filters: &PostReportsVisitsFilters{Surname: tc.surname},
+			})
+			require.NoError(t, err)
+			mockRepo.AssertExpectations(t)
+		})
+	}
+}
+
+func TestGetPostReportsVisits_SurnameTooLong(t *testing.T) {
+	for _, char := range []string{"a", "я"} {
+		mockRepo := new(providertest.VisitDailyReportRepositoryMock)
+		api := &AdminAPI{VisitDailyReportRepo: mockRepo}
+		resp, err := api.GetPostReportsVisits(&PostReportsVisitsRequest{
+			From: "2026-04-01", To: "2026-04-01",
+			Filters: &PostReportsVisitsFilters{Surname: strings.Repeat(char, 65)},
+		})
+		assert.ErrorIs(t, err, ErrInvalidRequestFormat)
+		assert.Contains(t, err.Error(), "'surname' must not exceed 64 characters")
+		assert.Nil(t, resp)
+		mockRepo.AssertNotCalled(t, "GetVisitReport", mock.Anything, mock.Anything, mock.Anything)
+	}
 }

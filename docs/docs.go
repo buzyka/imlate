@@ -1706,6 +1706,11 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "surname": {
+                    "description": "Surname filters by a case-insensitive part of the surname: \"jones\" finds \"Smith-Jones\".\nThe value is trimmed; a blank value is ignored. Must not exceed 64 characters.",
+                    "type": "string",
+                    "maxLength": 64
+                },
                 "year_group": {
                     "type": "array",
                     "items": {
@@ -2059,12 +2064,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "status_counts": {
-                    "description": "StatusCounts is the number of rows per sign status for the requested date range and\nvisitor filters. It does not depend on the sign_status filter or on paging, so the sum\nequals total only when sign_status is not set.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/github_com_buzyka_imlate_internal_domain_provider.VisitReportStatusCounts"
-                        }
-                    ]
+                    "$ref": "#/definitions/github_com_buzyka_imlate_internal_domain_provider.VisitReportStatusCounts"
                 },
                 "total": {
                     "description": "Total is the number of rows matching all filters, including sign_status.",
