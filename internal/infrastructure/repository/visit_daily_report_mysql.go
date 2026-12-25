@@ -432,11 +432,22 @@ func buildVisitorFilters(filter provider.VisitReportFilter) (string, []interface
 		}
 		clauses = append(clauses, "v.form_group IN ("+strings.Join(placeholders, ", ")+")")
 	}
+	if filter.Surname != "" {
+		clauses = append(clauses, `v.surname LIKE ? ESCAPE '\\'`)
+		args = append(args, "%"+escapeLike(filter.Surname)+"%")
+	}
 
 	if len(clauses) == 0 {
 		return "", nil
 	}
 	return " AND " + strings.Join(clauses, " AND "), args
+}
+
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// escapeLike makes LIKE treat the wildcards in s as literal characters.
+func escapeLike(s string) string {
+	return likeEscaper.Replace(s)
 }
 
 var signStatusReportConditions = map[string]string{

@@ -7,9 +7,11 @@ import (
 )
 
 type VisitReportFilter struct {
-	IsStudent      *bool
-	YearGroups     []int
-	FormGroups     []string
+	IsStudent  *bool
+	YearGroups []int
+	FormGroups []string
+	// Surname matches visitors whose surname contains this text.
+	Surname        string
 	SignStatuses   []string
 	OrderField     string
 	OrderDirection string

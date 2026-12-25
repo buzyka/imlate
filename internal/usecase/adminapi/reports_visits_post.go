@@ -3,11 +3,15 @@ package adminapi
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/buzyka/imlate/internal/domain/entity"
 	"github.com/buzyka/imlate/internal/domain/provider"
 )
+
+const maxSurnameFilterLength = 64
 
 // computedFields are always included in the response regardless of the fields parameter.
 var computedFields = map[string]bool{
@@ -82,6 +86,9 @@ type PostReportsVisitsFilters struct {
 	YearGroup  []int    `json:"year_group"`
 	// FormGroup filters by class (e.g. "2 B"). Values are trimmed; blank values are ignored.
 	FormGroup []string `json:"form_group"`
+	// Surname filters by a case-insensitive part of the surname: "jones" finds "Smith-Jones".
+	// The value is trimmed; a blank value is ignored. Must not exceed 64 characters.
+	Surname string `json:"surname" maxLength:"64"`
 }
 
 type PostReportsVisitsOrder struct {
@@ -93,8 +100,8 @@ type PostReportsVisitsResponse struct {
 	Page  int `json:"page"`
 	Limit int `json:"limit"`
 	// Total is the number of rows matching all filters, including sign_status.
-	Total      int `json:"total"`
-	TotalPages int `json:"total_pages"`
+	Total        int                              `json:"total"`
+	TotalPages   int                              `json:"total_pages"`
 	StatusCounts provider.VisitReportStatusCounts `json:"status_counts"`
 	Data         []map[string]interface{}         `json:"data"`
 }
@@ -145,6 +152,11 @@ func (a *AdminAPI) GetPostReportsVisits(req *PostReportsVisitsRequest) (*PostRep
 		filter.SignStatuses = req.Filters.SignStatus
 		filter.YearGroups = req.Filters.YearGroup
 		filter.FormGroups = normalizeFormGroupFilter(req.Filters.FormGroup)
+
+		filter.Surname, err = normalizeSurnameFilter(req.Filters.Surname)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	if req.Order != nil {
@@ -188,6 +200,16 @@ func (a *AdminAPI) GetPostReportsVisits(req *PostReportsVisitsRequest) (*PostRep
 		StatusCounts: report.StatusCounts,
 		Data:         data,
 	}, nil
+}
+
+// normalizeSurnameFilter trims the requested surname and checks its length in
+// characters, not bytes. An empty result means no filter.
+func normalizeSurnameFilter(surname string) (string, error) {
+	surname = strings.TrimSpace(surname)
+	if utf8.RuneCountInString(surname) > maxSurnameFilterLength {
+		return "", fmt.Errorf("%w: 'surname' must not exceed %d characters", ErrInvalidRequestFormat, maxSurnameFilterLength)
+	}
+	return surname, nil
 }
 
 // normalizeFormGroupFilter applies the stored-value rules to each requested form
