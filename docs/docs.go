@@ -2222,9 +2222,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "signed_in": {
+                    "description": "SignedIn is the first scan of the day.",
                     "type": "string"
                 },
                 "signed_out": {
+                    "description": "SignedOut is the last scan of the day, even while the visitor is still inside.",
                     "type": "string"
                 },
                 "surname": {
@@ -2615,7 +2617,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "fields": {
-                    "description": "Fields selects which optional fields to include in each row.\nComputed fields (visit_date, sign_status, visits_count, signed_in, signed_out, duration_minutes)\nare always present regardless of this list.\nAllowed values: visitor_id, visit_date, name, surname, is_student, year_group, form_group,\nvisits_count, sign_status, signed_in, signed_out, duration_minutes, email, image.\nOmit or leave empty to return all optional fields.",
+                    "description": "Fields selects which optional fields to include in each row.\nComputed fields (visit_date, sign_status, visits_count, signed_in, signed_out, last_scan_at,\nduration_minutes, clear_minutes_inside) are always present regardless of this list.\nAllowed values: visitor_id, visit_date, name, surname, is_student, year_group, form_group,\nvisits_count, sign_status, signed_in, signed_out, last_scan_at, duration_minutes,\nclear_minutes_inside, email, image.\nOmit or leave empty to return all optional fields.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -2649,6 +2651,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "data": {
+                    "description": "Data has one row per visitor and day. signed_in is the first scan of the day and last_scan_at the last\none, both in UTC and null without scans. signed_out always equals last_scan_at, even while the visitor is\nstill inside, so use sign_status to tell whether the visitor has left.",
                     "type": "array",
                     "items": {
                         "type": "object",

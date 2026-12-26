@@ -20,6 +20,7 @@ var computedFields = map[string]bool{
 	"visits_count":         true,
 	"signed_in":            true,
 	"signed_out":           true,
+	"last_scan_at":         true,
 	"duration_minutes":     true,
 	"clear_minutes_inside": true,
 }
@@ -42,6 +43,7 @@ var AllowedVisitReportFields = map[string]bool{
 	"visits_count":         true,
 	"signed_in":            true,
 	"signed_out":           true,
+	"last_scan_at":         true,
 	"duration_minutes":     true,
 	"clear_minutes_inside": true,
 }
@@ -69,10 +71,11 @@ type PostReportsVisitsRequest struct {
 	// Limit is the page size. Defaults to 100 when omitted or 0 or less; must not exceed 1000.
 	Limit int `json:"limit" maximum:"1000"`
 	// Fields selects which optional fields to include in each row.
-	// Computed fields (visit_date, sign_status, visits_count, signed_in, signed_out, duration_minutes)
-	// are always present regardless of this list.
+	// Computed fields (visit_date, sign_status, visits_count, signed_in, signed_out, last_scan_at,
+	// duration_minutes, clear_minutes_inside) are always present regardless of this list.
 	// Allowed values: visitor_id, visit_date, name, surname, is_student, year_group, form_group,
-	// visits_count, sign_status, signed_in, signed_out, duration_minutes, email, image.
+	// visits_count, sign_status, signed_in, signed_out, last_scan_at, duration_minutes,
+	// clear_minutes_inside, email, image.
 	// Omit or leave empty to return all optional fields.
 	Fields  []string                  `json:"fields"`
 	Filters *PostReportsVisitsFilters `json:"filters"`
@@ -104,7 +107,10 @@ type PostReportsVisitsResponse struct {
 	TotalPages int `json:"total_pages"`
 	// StatusCounts covers all rows matching the other filters. It does not depend on sign_status.
 	StatusCounts provider.VisitReportStatusCounts `json:"status_counts"`
-	Data         []map[string]interface{}         `json:"data"`
+	// Data has one row per visitor and day. signed_in is the first scan of the day and last_scan_at the last
+	// one, both in UTC and null without scans. signed_out always equals last_scan_at, even while the visitor is
+	// still inside, so use sign_status to tell whether the visitor has left.
+	Data []map[string]interface{} `json:"data"`
 }
 
 func (a *AdminAPI) GetPostReportsVisits(req *PostReportsVisitsRequest) (*PostReportsVisitsResponse, error) {
@@ -265,6 +271,7 @@ func buildPostRowMap(row provider.VisitReportRow, fields []string) map[string]in
 		"visits_count":         row.VisitsCount,
 		"signed_in":            row.SignedIn,
 		"signed_out":           row.SignedOut,
+		"last_scan_at":         row.SignedOut,
 		"duration_minutes":     row.DurationMinutes,
 		"clear_minutes_inside": row.ClearMinutesInside,
 	}

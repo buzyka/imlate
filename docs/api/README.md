@@ -103,6 +103,12 @@ the threshold is converted to UTC separately for each day, which takes daylight 
 | `POST` | `/admin-api/reports/attendance/export` | The attendance matrix of all matching visitors as a CSV file |
 | `POST` | `/admin-api/track/visit` | Manual sign-in/out on behalf of a visitor |
 
+Visits report times (UTC, `null` without scans):
+
+- `signed_in` is the first scan of the day, `last_scan_at` is the last one.
+- `signed_out` always equals `last_scan_at`, even while the visitor is still inside. Use `sign_status` to tell
+  whether the visitor has left.
+
 Attendance matrix rules:
 
 - School days are the weekdays of the range (max 45 days) up to and including today. There is no

@@ -20,18 +20,19 @@ type VisitReportFilter struct {
 }
 
 type VisitReportRow struct {
-	VisitDate       time.Time
-	VisitorID       int32
-	Name            string
-	Surname         string
-	Email           string
-	Image           string
-	IsStudent       bool
-	YearGroup       *int
-	FormGroup       *string
-	VisitsCount     int
-	SignStatus      string
-	SignedIn        *time.Time
+	VisitDate   time.Time
+	VisitorID   int32
+	Name        string
+	Surname     string
+	Email       string
+	Image       string
+	IsStudent   bool
+	YearGroup   *int
+	FormGroup   *string
+	VisitsCount int
+	SignStatus  string
+	SignedIn    *time.Time
+	// SignedOut is the last scan of the day, even while the visitor is still inside.
 	SignedOut       *time.Time
 	DurationMinutes *int
 	// ClearMinutesInside is the net time spent inside for the day, excluding

@@ -81,6 +81,7 @@ func TestBuildPostRowMap_ComputedFieldsAlwaysPresent(t *testing.T) {
 	assert.Equal(t, 2, result["visits_count"])
 	assert.Equal(t, &signedIn, result["signed_in"])
 	assert.Equal(t, &signedOut, result["signed_out"])
+	assert.Equal(t, &signedOut, result["last_scan_at"])
 	assert.Equal(t, &dur, result["duration_minutes"])
 }
 
@@ -99,6 +100,7 @@ func TestBuildPostRowMap_ComputedFieldsWithNilPointers(t *testing.T) {
 	assert.Equal(t, "2026-03-10", result["visit_date"])
 	assert.Nil(t, result["signed_in"])
 	assert.Nil(t, result["signed_out"])
+	assert.Nil(t, result["last_scan_at"])
 	assert.Nil(t, result["duration_minutes"])
 }
 
@@ -148,7 +150,7 @@ func TestBuildPostRowMap_AllOptionalFields(t *testing.T) {
 
 	result := buildPostRowMap(row, []string{"visitor_id", "name", "surname", "is_student", "year_group", "form_group", "email", "image"})
 
-	assert.Len(t, result, len(AllowedVisitReportFields)) // 7 computed + 8 optional
+	assert.Len(t, result, len(AllowedVisitReportFields)) // computed + optional
 	assert.Equal(t, 99, result["visitor_id"])
 	assert.Equal(t, "Alice", result["name"])
 	assert.Equal(t, "Wonder", result["surname"])
@@ -175,7 +177,7 @@ func TestBuildPostRowMap_ComputedFieldPassedInFields_NotDuplicated(t *testing.T)
 	result := buildPostRowMap(row, []string{"visit_date", "name"})
 	assert.Equal(t, "2026-03-10", result["visit_date"])
 	// still only one entry for visit_date
-	assert.Len(t, result, len(computedFields)+1) // 6 computed + name
+	assert.Len(t, result, len(computedFields)+1) // computed + name
 }
 
 // --- GetPostReportsVisits validation ---
