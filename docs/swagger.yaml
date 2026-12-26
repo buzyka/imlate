@@ -139,11 +139,12 @@ definitions:
   github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceDay:
     properties:
       check_in:
-        description: CheckIn and CheckOut are HH:MM in the application timezone. CheckOut
-          is null when the last scan was a sign-in.
+        description: CheckIn is the first sign-in as HH:MM in the application timezone.
         example: "08:41"
         type: string
       check_out:
+        description: CheckOut is the last sign-out as HH:MM in the application timezone.
+          Null when the last scan was a sign-in.
         example: "16:07"
         type: string
       clear_hours:
@@ -561,7 +562,8 @@ definitions:
       summary:
         $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceSummary'
       total:
-        description: Total is the number of visitors matching the filters.
+        description: Total is the number of visitors matching the filters, without
+          those created after the last school day.
         type: integer
       total_pages:
         type: integer
@@ -625,7 +627,10 @@ definitions:
       page:
         type: integer
       status_counts:
-        $ref: '#/definitions/github_com_buzyka_imlate_internal_domain_provider.VisitReportStatusCounts'
+        allOf:
+        - $ref: '#/definitions/github_com_buzyka_imlate_internal_domain_provider.VisitReportStatusCounts'
+        description: StatusCounts covers all rows matching the other filters. It does
+          not depend on sign_status.
       total:
         description: Total is the number of rows matching all filters, including sign_status.
         type: integer

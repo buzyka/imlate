@@ -20,15 +20,19 @@ func TestEachVisitReportRow(t *testing.T) {
 		" AND (r.visits_count > 0 AND r.last_status = 'sign_in') ORDER BY v.surname DESC, r.day DESC, r.visitor_id"
 	mock.ExpectQuery(query).WithArgs("2026-03-02", "2026-03-04", 9).WillReturnRows(sqlmock.NewRows(reportColumns).
 		AddRow(from, 1, "Ada", "Lovelace", nil, nil, true, 9, "9 A", 1, "signed_in", from, nil, nil, 0).
-		AddRow(from, 2, "Bob", "Hopper", nil, nil, true, 9, nil, 1, "signed_in", from, nil, nil, 0))
+		AddRow(from, 2, "Bob", nil, nil, nil, true, 9, nil, 1, "signed_in", from, nil, nil, 0))
 
-	var names []string
+	var names, surnames []string
 	err := repo.EachVisitReportRow(from, from.AddDate(0, 0, 2), provider.VisitReportFilter{
 		YearGroups: []int{9}, SignStatuses: []string{"signed_in"}, OrderField: "surname", OrderDirection: "desc",
 		Page: 2, PageSize: 1,
-	}, func(row provider.VisitReportRow) { names = append(names, row.Name) })
+	}, func(row provider.VisitReportRow) {
+		names = append(names, row.Name)
+		surnames = append(surnames, row.Surname)
+	})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Ada", "Bob"}, names)
+	assert.Equal(t, []string{"Lovelace", ""}, surnames, "a missing surname is empty")
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -43,8 +47,8 @@ func TestEachAttendanceBatch(t *testing.T) {
 		return strings.Replace(attendanceRowsSQL, "(?, ?)", "(?"+strings.Repeat(", ?", count-1)+")", 1)
 	}
 	friday := time.Date(2026, 10, 23, 0, 0, 0, 0, time.UTC)
-	mock.ExpectQuery(attendanceVisitorsSQL + " WHERE v.deleted_at IS NULL AND v.is_student = ? ORDER BY v.surname ASC, v.id").
-		WithArgs(true).WillReturnRows(visitors)
+	mock.ExpectQuery(attendanceVisitorsSQL+" WHERE v.deleted_at IS NULL AND v.is_student = ?"+attendanceCreatedSQL+" ORDER BY v.surname ASC, v.id").
+		WithArgs(true, attendanceLastDayEnd).WillReturnRows(visitors)
 	mock.ExpectQuery(rowsQuery(attendanceBatchSize)).
 		WillReturnRows(sqlmock.NewRows(attendanceRowColumns).AddRow(1, friday, 0, false, nil, nil, nil, nil))
 	mock.ExpectQuery(rowsQuery(1)).WithArgs("2026-10-23", "2026-10-26", int32(total)).

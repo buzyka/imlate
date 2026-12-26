@@ -113,6 +113,7 @@ Attendance matrix rules:
   for a visitor who is still inside today; `hours` is also `null` after a single scan.
 - Days before the visitor was created are left out. Visitors created before this column existed have no
   creation date and get all days.
+- Visitors created after the last school day of the range are not listed and not counted in `total`.
 - `per_day` and `summary` cover all visitors matching the filters, not only the current page.
 
 CSV export rules:

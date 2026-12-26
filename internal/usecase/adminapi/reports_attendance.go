@@ -63,7 +63,7 @@ type PostReportsAttendanceOrder struct {
 type PostReportsAttendanceResponse struct {
 	Page  int `json:"page"`
 	Limit int `json:"limit"`
-	// Total is the number of visitors matching the filters.
+	// Total is the number of visitors matching the filters, without those created after the last school day.
 	Total       int `json:"total"`
 	TotalPages  int `json:"total_pages"`
 	DaysCovered int `json:"days_covered"`
@@ -96,8 +96,9 @@ type AttendanceDay struct {
 	// State is signed_in only for today: on time and still inside. An absent day has only date and state;
 	// the other fields are left out.
 	State string `json:"state" enums:"completed,late,signed_in,absent"`
-	// CheckIn and CheckOut are HH:MM in the application timezone. CheckOut is null when the last scan was a sign-in.
-	CheckIn  *string `json:"check_in" example:"08:41"`
+	// CheckIn is the first sign-in as HH:MM in the application timezone.
+	CheckIn *string `json:"check_in" example:"08:41"`
+	// CheckOut is the last sign-out as HH:MM in the application timezone. Null when the last scan was a sign-in.
 	CheckOut *string `json:"check_out" example:"16:07"`
 	// Hours is the time from the first to the last scan. Null after a single scan and while still inside today.
 	Hours *float64 `json:"hours" example:"7.4"`
