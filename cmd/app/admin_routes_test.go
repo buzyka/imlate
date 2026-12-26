@@ -25,9 +25,9 @@ import (
 	"go.uber.org/zap"
 )
 
-// The settings routes must sit behind the same authentication and admin role
+// The attendance routes must sit behind the same authentication and admin role
 // check as the rest of /admin-api, so the real middleware is used here.
-func TestAttendanceSettingsRoutes_AdminOnly(t *testing.T) {
+func TestAttendanceRoutes_AdminOnly(t *testing.T) {
 	const password = "password123"
 	users := new(providertest.UserRepositoryMock)
 	for name, role := range map[string]entity.UserRole{"admin": entity.UserRoleAdmin, "terminal": entity.UserRoleTerminal} {
@@ -39,10 +39,13 @@ func TestAttendanceSettingsRoutes_AdminOnly(t *testing.T) {
 	refreshTokens := new(providertest.RefreshTokenRepositoryMock)
 	refreshTokens.On("Save", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	settings := new(providertest.SettingsRepositoryMock)
-	settings.On("Get", "attendance.late_after").Return("", false, nil).Once()
+	settings.On("Get", "attendance.late_after").Return("", false, nil).Twice()
 	settings.On("Set", "attendance.late_after", "09:15").Return(nil).Once()
 
-	router := adminRouter(t, users, refreshTokens, settings)
+	reports := new(providertest.VisitDailyReportRepositoryMock)
+	reports.On("GetAttendanceReport", mock.Anything, mock.Anything).Return(&provider.AttendanceReport{}, nil).Once()
+
+	router := adminRouter(t, users, refreshTokens, &adminapi.AdminAPI{SettingsRepo: settings, VisitDailyReportRepo: reports})
 	call := func(method, path, token, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -66,10 +69,17 @@ func TestAttendanceSettingsRoutes_AdminOnly(t *testing.T) {
 	const path = "/admin-api/settings/attendance"
 	const body = `{"late_after":"09:15"}`
 	terminal, admin := login("terminal"), login("admin")
-	for _, method := range []string{http.MethodGet, http.MethodPut} {
-		assert.Equal(t, http.StatusUnauthorized, call(method, path, "", body).Code, method)
-		assert.Equal(t, http.StatusForbidden, call(method, path, terminal, body).Code, method)
+	const reportPath = "/admin-api/reports/attendance"
+	const reportBody = `{"from":"2026-09-01","to":"2026-09-01"}`
+	for _, route := range []struct{ method, path, body string }{
+		{http.MethodGet, path, ""},
+		{http.MethodPut, path, body},
+		{http.MethodPost, reportPath, reportBody},
+	} {
+		assert.Equal(t, http.StatusUnauthorized, call(route.method, route.path, "", route.body).Code, route)
+		assert.Equal(t, http.StatusForbidden, call(route.method, route.path, terminal, route.body).Code, route)
 	}
+	reports.AssertNotCalled(t, "GetAttendanceReport", mock.Anything, mock.Anything)
 	settings.AssertNotCalled(t, "Get", mock.Anything)
 	settings.AssertNotCalled(t, "Set", mock.Anything, mock.Anything)
 
@@ -79,16 +89,19 @@ func TestAttendanceSettingsRoutes_AdminOnly(t *testing.T) {
 	w = call(http.MethodPut, path, admin, body)
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.JSONEq(t, body, w.Body.String())
+	w = call(http.MethodPost, reportPath, admin, reportBody)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), `"school_days":["2026-09-01"]`)
 	settings.AssertExpectations(t)
+	reports.AssertExpectations(t)
 }
 
-func adminRouter(t *testing.T, users provider.UserRepository, refreshTokens provider.RefreshTokenRepository, settings provider.SettingsRepository) *gin.Engine {
+func adminRouter(t *testing.T, users provider.UserRepository, refreshTokens provider.RefreshTokenRepository, api *adminapi.AdminAPI) *gin.Engine {
 	t.Helper()
 	oldGlobal := container.Global
 	container.Global = container.New()
 	t.Cleanup(func() { container.Global = oldGlobal })
 
-	api := &adminapi.AdminAPI{SettingsRepo: settings}
 	for _, resolver := range []any{
 		func() *config.Config {
 			return &config.Config{

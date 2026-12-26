@@ -122,3 +122,39 @@ func (ac *AdminAPIController) VisitsReportsPostHandler() gin.HandlerFunc {
 		c.JSON(http.StatusOK, resp)
 	}
 }
+
+// AttendanceReportsPostHandler godoc
+// @Summary      Get attendance matrix
+// @Description  Returns one row per visitor with a cell for every school day of the range, plus totals for all visitors matching the filters.
+// @Description  School days are the weekdays up to and including today. There is no holiday calendar, so holidays count as absences.
+// @Tags         admin-reports
+// @Accept       json
+// @Produce      json
+// @Param        body  body      PostReportsAttendanceRequest  true  "Search criteria"
+// @Success      200   {object}  PostReportsAttendanceResponse
+// @Failure      400   {object}  ErrorResponse
+// @Failure      401   {object}  AuthErrorResponse
+// @Failure      403   {object}  AuthErrorResponse
+// @Failure      500   {object}  ErrorResponse
+// @Security     ApiKeyAuth
+// @Router       /admin-api/reports/attendance [post]
+func (ac *AdminAPIController) AttendanceReportsPostHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req usecase.PostReportsAttendanceRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body: " + err.Error()})
+			return
+		}
+
+		resp, err := ac.AdminAPI.GetPostReportsAttendance(&req)
+		if err != nil {
+			if errors.Is(err, usecase.ErrInvalidRequestFormat) {
+				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, resp)
+	}
+}

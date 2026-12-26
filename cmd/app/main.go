@@ -233,6 +233,7 @@ func registerAdminRoutes(r *gin.Engine) {
 
 	adminGroup.GET("/reports/visits", adminController.VisitsReportsHandler())
 	adminGroup.POST("/reports/visits", adminController.VisitsReportsPostHandler())
+	adminGroup.POST("/reports/attendance", adminController.AttendanceReportsPostHandler())
 	adminGroup.POST("/track/visit", adminController.ManualTrackHandler())
 
 	// The switch that opens and closes the public /firelist pages.
