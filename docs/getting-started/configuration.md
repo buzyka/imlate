@@ -15,7 +15,7 @@ Example file: [`docker/.env.docker.example`](../../docker/.env.docker.example)
 | `APP_PORT` | HTTP server listen port | `8080` | No |
 | `ENVIRONMENT` | Runtime environment (`development`, `staging`, `production`) | `production` | No |
 | `DEBUG` | Enable debug mode | `false` | No |
-| `APP_LOCAL_TIMEZONE` | Application timezone (IANA format, e.g. `Europe/London`) | `UTC` | No |
+| `APP_LOCAL_TIMEZONE` | Application timezone (IANA format, e.g. `Europe/London`). Scan times are written with the MySQL server clock and read as UTC, so MySQL must run in UTC | `UTC` | No |
 
 ## Database
 
