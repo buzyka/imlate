@@ -80,6 +80,18 @@ All under `/admin-api/*`. Require a valid JWT token with `admin` role.
 | `DELETE` | `/admin-api/theme/assets/:slot` | Reset a theme slot to its default asset |
 | `PUT` | `/admin-api/theme/settings` | Update welcome/goodbye animation durations |
 
+**Settings**
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/admin-api/settings/attendance` | Attendance settings: `{"late_after": "09:00"}` (`09:00` until a value is saved) |
+| `PUT` | `/admin-api/settings/attendance` | Save attendance settings; `late_after` must be `HH:MM`, `00:00`-`23:59` |
+
+`late_after` is one school-wide threshold for students and staff. The first sign-in of the day is late
+when its time is strictly after the threshold; signing in exactly at `09:00:00` is not late. The
+threshold is in the application timezone (`APP_LOCAL_TIMEZONE`). Sign-in times are stored in UTC and
+converted to that timezone before the comparison, so daylight saving time is taken into account.
+
 **Reports and Tracking**
 
 | Method | Path | Description |

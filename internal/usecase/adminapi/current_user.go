@@ -17,6 +17,7 @@ type AdminAPI struct {
 	VisitorTrackRepo     provider.VisitorTrackRepository     `container:"type"`
 	VisitDailyReportRepo provider.VisitDailyReportRepository `container:"type"`
 	RefreshTokenRepo     provider.RefreshTokenRepository     `container:"type"`
+	SettingsRepo         provider.SettingsRepository         `container:"type"`
 	Config               *config.Config                      `container:"type"`
 	Logger               *zap.SugaredLogger                  `container:"type"`
 }

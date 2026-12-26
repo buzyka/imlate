@@ -211,6 +211,8 @@ func registerAdminRoutes(r *gin.Engine) {
 	adminGroup.POST("/theme/assets/:slot", adminController.UploadThemeAssetHandler())
 	adminGroup.DELETE("/theme/assets/:slot", adminController.ResetThemeAssetHandler())
 	adminGroup.PUT("/theme/settings", adminController.UpdateThemeSettingsHandler())
+	adminGroup.GET("/settings/attendance", adminController.GetAttendanceSettingsHandler())
+	adminGroup.PUT("/settings/attendance", adminController.UpdateAttendanceSettingsHandler())
 	adminGroup.GET("/current-user", adminController.CurrentUserHandler())
 	adminGroup.GET("/users", adminController.ListUsersHandler())
 	adminGroup.GET("/users/:id", adminController.GetUserHandler())
