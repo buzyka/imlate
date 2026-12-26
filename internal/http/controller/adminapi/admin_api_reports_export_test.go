@@ -40,7 +40,7 @@ func TestReportsExportHandlers(t *testing.T) {
 	}{
 		{
 			name: "visits", filename: "fire-report-2026-09-01.csv", handler: (*AdminAPIController).VisitsReportsExportHandler,
-			content: "\xEF\xBB\xBF#,Name,Surname,Form group,Last activity,Student,Status\n1,Ada,Lovelace,,2026-09-01,true,Signed in\n",
+			content: "\xEF\xBB\xBF#,Name,Surname,Form group,Last activity,Student,Status\n1,Ada,Lovelace,,2026-09-01,Yes,Signed in\n",
 		},
 		{
 			name: "attendance", filename: "attendance-report-2026-09-01.csv", handler: (*AdminAPIController).AttendanceReportsExportHandler,

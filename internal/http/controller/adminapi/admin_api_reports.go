@@ -99,6 +99,8 @@ func (ac *AdminAPIController) VisitsReportsHandler() gin.HandlerFunc {
 // @Param        body  body      PostReportsVisitsRequest  true  "Search criteria"
 // @Success      200   {object}  PostReportsVisitsResponse
 // @Failure      400   {object}  ErrorResponse
+// @Failure      401   {object}  AuthErrorResponse
+// @Failure      403   {object}  AuthErrorResponse
 // @Failure      500   {object}  ErrorResponse
 // @Security     ApiKeyAuth
 // @Router       /admin-api/reports/visits [post]

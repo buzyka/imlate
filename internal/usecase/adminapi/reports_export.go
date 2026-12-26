@@ -29,6 +29,8 @@ var signStatusLabels = map[string]string{
 	"not_signed": "Not signed",
 }
 
+var yesNoLabels = map[bool]string{true: "Yes", false: "No"}
+
 var attendanceStateLabels = map[string]string{
 	attendanceCompleted: "Completed",
 	attendanceLate:      "Late",
@@ -84,7 +86,7 @@ func (a *AdminAPI) ExportReportsVisits(req *PostReportsVisitsExportRequest) (*Re
 			csvText(row.Surname),
 			csvText(formGroup),
 			row.VisitDate.Format(time.DateOnly),
-			strconv.FormatBool(row.IsStudent),
+			yesNoLabels[row.IsStudent],
 			signStatusLabels[row.SignStatus],
 		)
 	})

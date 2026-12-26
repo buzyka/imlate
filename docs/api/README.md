@@ -122,7 +122,8 @@ CSV export rules:
   45 days for both reports. Validation errors are returned as JSON.
 - The file is UTF-8 with BOM, comma-separated, with English headers. Its name contains the first day of the
   range: `fire-report-2026-12-23.csv`, `attendance-report-2026-08-31.csv`.
-- Visits columns: `#`, `Name`, `Surname`, `Form group`, `Last activity`, `Student`, `Status`.
+- Visits columns: `#`, `Name`, `Surname`, `Form group`, `Last activity`, `Student` (`Yes` or `No`),
+  `Status`.
 - Attendance columns: `#`, `Surname & First Name`, one per school day (`YYYY-MM-DD`), `Total hours`. A day holds
   the hours, or `Completed`, `Late`, `Signed in` or `Absent` when there are no hours. It is empty before the
   visitor was created. A late day that has hours shows only the hours.

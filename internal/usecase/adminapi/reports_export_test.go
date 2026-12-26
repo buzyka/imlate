@@ -48,9 +48,9 @@ func TestExportReportsVisits_Content(t *testing.T) {
 	assert.Equal(t, "fire-report-2026-03-02.csv", export.Filename)
 	assert.Equal(t, [][]string{
 		{"#", "Name", "Surname", "Form group", "Last activity", "Student", "Status"},
-		{"1", "Ada, \"Countess\"", "Love\nlace", "9 A", "2026-03-02", "true", "Signed in"},
-		{"2", "'=1+1", "'@Hopper", "'+2 B", "2026-03-03", "false", "Signed out"},
-		{"3", "Jürgen", "Smith-Jones", "", "2026-03-02", "false", "Not signed"},
+		{"1", "Ada, \"Countess\"", "Love\nlace", "9 A", "2026-03-02", "Yes", "Signed in"},
+		{"2", "'=1+1", "'@Hopper", "'+2 B", "2026-03-03", "No", "Signed out"},
+		{"3", "Jürgen", "Smith-Jones", "", "2026-03-02", "No", "Not signed"},
 	}, readCSV(t, export))
 	reports.AssertExpectations(t)
 }
