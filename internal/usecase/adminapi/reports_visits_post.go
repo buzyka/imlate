@@ -90,11 +90,13 @@ type PostReportsVisitsOrder struct {
 }
 
 type PostReportsVisitsResponse struct {
-	Page       int                      `json:"page"`
-	Limit      int                      `json:"limit"`
-	Total      int                      `json:"total"`
-	TotalPages int                      `json:"total_pages"`
-	Data       []map[string]interface{} `json:"data"`
+	Page  int `json:"page"`
+	Limit int `json:"limit"`
+	// Total is the number of rows matching all filters, including sign_status.
+	Total      int `json:"total"`
+	TotalPages int `json:"total_pages"`
+	StatusCounts provider.VisitReportStatusCounts `json:"status_counts"`
+	Data         []map[string]interface{}         `json:"data"`
 }
 
 func (a *AdminAPI) GetPostReportsVisits(req *PostReportsVisitsRequest) (*PostReportsVisitsResponse, error) {
@@ -179,11 +181,12 @@ func (a *AdminAPI) GetPostReportsVisits(req *PostReportsVisitsRequest) (*PostRep
 	}
 
 	return &PostReportsVisitsResponse{
-		Page:       page,
-		Limit:      pageSize,
-		Total:      report.Total,
-		TotalPages: totalPages,
-		Data:       data,
+		Page:         page,
+		Limit:        pageSize,
+		Total:        report.Total,
+		TotalPages:   totalPages,
+		StatusCounts: report.StatusCounts,
+		Data:         data,
 	}, nil
 }
 

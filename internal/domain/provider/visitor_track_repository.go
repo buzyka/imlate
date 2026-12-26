@@ -37,9 +37,19 @@ type VisitReportRow struct {
 	ClearMinutesInside *int
 }
 
+// VisitReportStatusCounts holds the number of report rows per sign status.
+type VisitReportStatusCounts struct {
+	SignedIn  int `json:"signed_in"`
+	SignedOut int `json:"signed_out"`
+	NotSigned int `json:"not_signed"`
+}
+
 type VisitReportResult struct {
 	Total int
 	Rows  []VisitReportRow
+	// StatusCounts covers the whole date range and every visitor filter, but
+	// ignores VisitReportFilter.SignStatuses, unlike Total and Rows.
+	StatusCounts VisitReportStatusCounts
 }
 
 type VisitorTrackRepository interface {

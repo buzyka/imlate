@@ -262,6 +262,12 @@ func (r *VisitDailyReport) PendingDaysBefore(since, before time.Time) ([]time.Ti
 	return days, nil
 }
 
+const (
+	notSignedCondition = "r.visits_count = 0"
+	signedInCondition  = "(r.visits_count > 0 AND r.last_status = 'sign_in')"
+	signedOutCondition = "(r.visits_count > 0 AND (r.last_status = 'sign_out' OR r.last_status IS NULL))"
+)
+
 const reportSelectColumns = `SELECT
 	r.day,
 	v.id,
@@ -274,16 +280,23 @@ const reportSelectColumns = `SELECT
 	v.form_group,
 	r.visits_count,
 	CASE
-		WHEN r.visits_count = 0 THEN 'not_signed'
-		WHEN r.last_status = 'sign_in' THEN 'signed_in'
-		ELSE 'signed_out'
+		WHEN ` + notSignedCondition + ` THEN 'not_signed'
+		WHEN ` + signedInCondition + ` THEN 'signed_in'
+		WHEN ` + signedOutCondition + ` THEN 'signed_out'
 	END AS sign_status,
 	r.login_time,
 	r.logout_time,
 	r.total_minutes_inside,
 	r.clear_minutes_inside`
 
+// reportStatusCountsSelect needs COALESCE because SUM over no rows is NULL.
+const reportStatusCountsSelect = "SELECT" +
+	" COALESCE(SUM(" + notSignedCondition + "), 0)," +
+	" COALESCE(SUM(" + signedInCondition + "), 0)," +
+	" COALESCE(SUM(" + signedOutCondition + "), 0)"
+
 // GetVisitReport reads the paginated report directly from the aggregated table.
+// The sign status filter narrows the rows and the total, but not StatusCounts.
 func (r *VisitDailyReport) GetVisitReport(from, to time.Time, filter provider.VisitReportFilter) (*provider.VisitReportResult, error) {
 	visitorWhere, visitorArgs := buildVisitorFilters(filter)
 	signStatusWhere := buildSignStatusWhere(filter.SignStatuses)
@@ -291,8 +304,9 @@ func (r *VisitDailyReport) GetVisitReport(from, to time.Time, filter provider.Vi
 	fromStr := from.Format(dayLayout)
 	toStr := to.Format(dayLayout)
 
-	fromClause := " FROM visit_daily_report r JOIN visitors v ON v.id = r.visitor_id" +
-		" WHERE r.day >= ? AND r.day < ? AND v.deleted_at IS NULL" + visitorWhere + signStatusWhere
+	allStatusesFromClause := " FROM visit_daily_report r JOIN visitors v ON v.id = r.visitor_id" +
+		" WHERE r.day >= ? AND r.day < ? AND v.deleted_at IS NULL" + visitorWhere
+	fromClause := allStatusesFromClause + signStatusWhere
 
 	countQuery := "SELECT COUNT(*)" + fromClause
 	countArgs := append([]interface{}{fromStr, toStr}, visitorArgs...)
@@ -300,6 +314,15 @@ func (r *VisitDailyReport) GetVisitReport(from, to time.Time, filter provider.Vi
 	var total int
 	if err := r.Connection.QueryRow(countQuery, countArgs...).Scan(&total); err != nil {
 		return nil, fmt.Errorf("count query failed: %w", err)
+	}
+
+	var statusCounts provider.VisitReportStatusCounts
+	if err := r.Connection.QueryRow(reportStatusCountsSelect+allStatusesFromClause, countArgs...).Scan(
+		&statusCounts.NotSigned,
+		&statusCounts.SignedIn,
+		&statusCounts.SignedOut,
+	); err != nil {
+		return nil, fmt.Errorf("status counts query failed: %w", err)
 	}
 
 	orderClause := buildOrderClause(filter)
@@ -379,8 +402,9 @@ func (r *VisitDailyReport) GetVisitReport(from, to time.Time, filter provider.Vi
 	}
 
 	return &provider.VisitReportResult{
-		Total: total,
-		Rows:  result,
+		Total:        total,
+		Rows:         result,
+		StatusCounts: statusCounts,
 	}, nil
 }
 
@@ -416,9 +440,9 @@ func buildVisitorFilters(filter provider.VisitReportFilter) (string, []interface
 }
 
 var signStatusReportConditions = map[string]string{
-	"not_signed": "r.visits_count = 0",
-	"signed_in":  "(r.visits_count > 0 AND r.last_status = 'sign_in')",
-	"signed_out": "(r.visits_count > 0 AND r.last_status = 'sign_out')",
+	"not_signed": notSignedCondition,
+	"signed_in":  signedInCondition,
+	"signed_out": signedOutCondition,
 }
 
 func buildSignStatusWhere(signStatuses []string) string {
