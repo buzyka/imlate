@@ -39,11 +39,13 @@ func TestAttendanceRoutes_AdminOnly(t *testing.T) {
 	refreshTokens := new(providertest.RefreshTokenRepositoryMock)
 	refreshTokens.On("Save", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	settings := new(providertest.SettingsRepositoryMock)
-	settings.On("Get", "attendance.late_after").Return("", false, nil).Twice()
+	settings.On("Get", "attendance.late_after").Return("", false, nil).Times(3)
 	settings.On("Set", "attendance.late_after", "09:15").Return(nil).Once()
 
 	reports := new(providertest.VisitDailyReportRepositoryMock)
 	reports.On("GetAttendanceReport", mock.Anything, mock.Anything).Return(&provider.AttendanceReport{}, nil).Once()
+	reports.On("EachVisitReportRow", mock.Anything, mock.Anything, mock.Anything).Return(nil, nil).Once()
+	reports.On("EachAttendanceBatch", mock.Anything, mock.Anything).Return(nil, nil).Once()
 
 	router := adminRouter(t, users, refreshTokens, &adminapi.AdminAPI{SettingsRepo: settings, VisitDailyReportRepo: reports})
 	call := func(method, path, token, body string) *httptest.ResponseRecorder {
@@ -70,16 +72,19 @@ func TestAttendanceRoutes_AdminOnly(t *testing.T) {
 	const body = `{"late_after":"09:15"}`
 	terminal, admin := login("terminal"), login("admin")
 	const reportPath = "/admin-api/reports/attendance"
+	const visitsExportPath = "/admin-api/reports/visits/export"
 	const reportBody = `{"from":"2026-09-01","to":"2026-09-01"}`
 	for _, route := range []struct{ method, path, body string }{
 		{http.MethodGet, path, ""},
 		{http.MethodPut, path, body},
 		{http.MethodPost, reportPath, reportBody},
+		{http.MethodPost, reportPath + "/export", reportBody},
+		{http.MethodPost, visitsExportPath, reportBody},
 	} {
 		assert.Equal(t, http.StatusUnauthorized, call(route.method, route.path, "", route.body).Code, route)
 		assert.Equal(t, http.StatusForbidden, call(route.method, route.path, terminal, route.body).Code, route)
 	}
-	reports.AssertNotCalled(t, "GetAttendanceReport", mock.Anything, mock.Anything)
+	assert.Empty(t, reports.Calls)
 	settings.AssertNotCalled(t, "Get", mock.Anything)
 	settings.AssertNotCalled(t, "Set", mock.Anything, mock.Anything)
 
@@ -92,6 +97,11 @@ func TestAttendanceRoutes_AdminOnly(t *testing.T) {
 	w = call(http.MethodPost, reportPath, admin, reportBody)
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), `"school_days":["2026-09-01"]`)
+	for _, exportPath := range []string{reportPath + "/export", visitsExportPath} {
+		w = call(http.MethodPost, exportPath, admin, reportBody)
+		assert.Equal(t, http.StatusOK, w.Code, exportPath)
+		assert.Equal(t, "text/csv; charset=utf-8", w.Header().Get("Content-Type"), exportPath)
+	}
 	settings.AssertExpectations(t)
 	reports.AssertExpectations(t)
 }

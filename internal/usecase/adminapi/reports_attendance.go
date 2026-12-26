@@ -13,7 +13,7 @@ import (
 const (
 	defaultAttendancePageSize = 20
 	maxAttendancePageSize     = 200
-	maxAttendanceRangeDays    = 45
+	maxReportRangeDays        = 45
 )
 
 const (
@@ -130,7 +130,7 @@ type AttendanceSummary struct {
 }
 
 func (a *AdminAPI) GetPostReportsAttendance(req *PostReportsAttendanceRequest) (*PostReportsAttendanceResponse, error) {
-	from, to, err := parseAttendanceRange(req.From, req.To)
+	from, to, err := parseReportRange(req.From, req.To)
 	if err != nil {
 		return nil, err
 	}
@@ -138,16 +138,9 @@ func (a *AdminAPI) GetPostReportsAttendance(req *PostReportsAttendanceRequest) (
 	if err != nil {
 		return nil, err
 	}
-	lateAfter, err := a.LateAfter()
+	days, err := a.attendanceDays(from, to)
 	if err != nil {
 		return nil, err
-	}
-
-	now := util.Now()
-	dates := schoolDays(from, to, now)
-	days := make([]provider.SchoolDay, len(dates))
-	for i, date := range dates {
-		days[i] = newSchoolDay(date, lateAfter, now)
 	}
 
 	report, err := a.VisitDailyReportRepo.GetAttendanceReport(days, filter)
@@ -171,7 +164,23 @@ func (a *AdminAPI) GetPostReportsAttendance(req *PostReportsAttendanceRequest) (
 	return resp, nil
 }
 
-func parseAttendanceRange(fromStr, toStr string) (from, to time.Time, err error) {
+// attendanceDays returns the school days of the range with the current late threshold.
+func (a *AdminAPI) attendanceDays(from, to time.Time) ([]provider.SchoolDay, error) {
+	lateAfter, err := a.LateAfter()
+	if err != nil {
+		return nil, err
+	}
+	now := util.Now()
+	dates := schoolDays(from, to, now)
+	days := make([]provider.SchoolDay, len(dates))
+	for i, date := range dates {
+		days[i] = newSchoolDay(date, lateAfter, now)
+	}
+	return days, nil
+}
+
+// parseReportRange parses an inclusive date range, puts it in order and limits its length.
+func parseReportRange(fromStr, toStr string) (from, to time.Time, err error) {
 	if from, err = time.Parse(time.DateOnly, fromStr); err != nil {
 		return from, to, fmt.Errorf("%w: invalid 'from' date", ErrInvalidRequestFormat)
 	}
@@ -181,8 +190,8 @@ func parseAttendanceRange(fromStr, toStr string) (from, to time.Time, err error)
 	if to.Before(from) {
 		from, to = to, from
 	}
-	if !to.Before(from.AddDate(0, 0, maxAttendanceRangeDays)) {
-		return from, to, fmt.Errorf("%w: the date range must not exceed %d days", ErrInvalidRequestFormat, maxAttendanceRangeDays)
+	if !to.Before(from.AddDate(0, 0, maxReportRangeDays)) {
+		return from, to, fmt.Errorf("%w: the date range must not exceed %d days", ErrInvalidRequestFormat, maxReportRangeDays)
 	}
 	return from, to, nil
 }
