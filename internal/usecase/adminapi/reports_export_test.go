@@ -34,22 +34,31 @@ func readCSV(t *testing.T, export *ReportExport) [][]string {
 }
 
 func TestExportReportsVisits_Content(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+	util.SetAppLocal(berlin)
+	t.Cleanup(func() { util.SetAppLocal(time.Local) })
+
 	api, reports := exportAPI()
 	day := utcDate(2026, 3, 2)
-	reports.On("EachVisitReportRow", day, utcDate(2026, 3, 4), provider.VisitReportFilter{}).Return([]provider.VisitReportRow{
-		{VisitDate: day, Name: "Ada, \"Countess\"", Surname: "Love\nlace", FormGroup: strPtr("9 A"), IsStudent: true, SignStatus: "signed_in"},
-		{VisitDate: day.AddDate(0, 0, 1), Name: "=1+1", Surname: "@Hopper", FormGroup: strPtr("+2 B"), SignStatus: "signed_out"},
+	firstScan, lastScan := day.Add(7*time.Hour), day.Add(12*time.Hour+5*time.Minute+59*time.Second)
+	// After the change to summer time.
+	summerDay := utcDate(2026, 3, 30)
+	summerScan := summerDay.Add(12 * time.Hour)
+	reports.On("EachVisitReportRow", day, utcDate(2026, 3, 31), provider.VisitReportFilter{}).Return([]provider.VisitReportRow{
+		{VisitDate: day, Name: "Ada, \"Countess\"", Surname: "Love\nlace", FormGroup: strPtr("9 A"), IsStudent: true, SignStatus: "signed_in", SignedIn: &firstScan, SignedOut: &lastScan},
+		{VisitDate: summerDay, Name: "=1+1", Surname: "@Hopper", FormGroup: strPtr("+2 B"), SignStatus: "signed_out", SignedOut: &summerScan},
 		{VisitDate: day, Name: "Jürgen", Surname: "Smith-Jones", SignStatus: "not_signed"},
 	}, nil).Once()
 
 	// The dates are swapped, as in the report itself.
-	export, err := api.ExportReportsVisits(&PostReportsVisitsExportRequest{From: "2026-03-03", To: "2026-03-02"})
+	export, err := api.ExportReportsVisits(&PostReportsVisitsExportRequest{From: "2026-03-30", To: "2026-03-02"})
 	require.NoError(t, err)
 	assert.Equal(t, "fire-report-2026-03-02.csv", export.Filename)
 	assert.Equal(t, [][]string{
 		{"#", "Name", "Surname", "Form group", "Last activity", "Student", "Status"},
-		{"1", "Ada, \"Countess\"", "Love\nlace", "9 A", "2026-03-02", "Yes", "Signed in"},
-		{"2", "'=1+1", "'@Hopper", "'+2 B", "2026-03-03", "No", "Signed out"},
+		{"1", "Ada, \"Countess\"", "Love\nlace", "9 A", "2026-03-02 13:05", "Yes", "Signed in"},
+		{"2", "'=1+1", "'@Hopper", "'+2 B", "2026-03-30 14:00", "No", "Signed out"},
 		{"3", "Jürgen", "Smith-Jones", "", "2026-03-02", "No", "Not signed"},
 	}, readCSV(t, export))
 	reports.AssertExpectations(t)

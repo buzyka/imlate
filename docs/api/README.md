@@ -129,7 +129,8 @@ CSV export rules:
 - The file is UTF-8 with BOM, comma-separated, with English headers. Its name contains the first day of the
   range: `fire-report-2026-12-23.csv`, `attendance-report-2026-08-31.csv`.
 - Visits columns: `#`, `Name`, `Surname`, `Form group`, `Last activity`, `Student` (`Yes` or `No`),
-  `Status`.
+  `Status`. `Last activity` is the last scan (`YYYY-MM-DD HH:MM`, application timezone), or only the day when
+  there were no scans.
 - Attendance columns: `#`, `Surname & First Name`, one per school day (`YYYY-MM-DD`), `Total hours`. A day holds
   the hours, or `Completed`, `Late`, `Signed in` or `Absent` when there are no hours. It is empty before the
   visitor was created. A late day that has hours shows only the hours.

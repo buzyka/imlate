@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/buzyka/imlate/internal/domain/provider"
+	"github.com/buzyka/imlate/internal/infrastructure/util"
 )
 
 // utf8BOM makes Excel read the file as UTF-8.
@@ -85,7 +86,7 @@ func (a *AdminAPI) ExportReportsVisits(req *PostReportsVisitsExportRequest) (*Re
 			csvText(row.Name),
 			csvText(row.Surname),
 			csvText(formGroup),
-			row.VisitDate.Format(time.DateOnly),
+			lastActivity(row),
 			yesNoLabels[row.IsStudent],
 			signStatusLabels[row.SignStatus],
 		)
@@ -94,6 +95,15 @@ func (a *AdminAPI) ExportReportsVisits(req *PostReportsVisitsExportRequest) (*Re
 		return nil, fmt.Errorf("failed to export visit report: %w", err)
 	}
 	return file.export("fire-report", from), nil
+}
+
+// lastActivity is the last scan in the application timezone, or only the day
+// when there were no scans.
+func lastActivity(row provider.VisitReportRow) string {
+	if row.SignedOut == nil {
+		return row.VisitDate.Format(time.DateOnly)
+	}
+	return util.InAppLocal(*row.SignedOut).Format("2006-01-02 15:04")
 }
 
 // ExportReportsAttendance returns the attendance matrix of all matching
