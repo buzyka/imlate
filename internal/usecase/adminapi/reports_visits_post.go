@@ -95,6 +95,8 @@ type PostReportsVisitsFilters struct {
 }
 
 type PostReportsVisitsOrder struct {
+	// Field is the sort field. sign_status asc lists signed_in, then signed_out, then not_signed; desc is the
+	// reverse. Within a status the rows are always sorted by surname and name, A to Z.
 	Field     string `json:"field" enums:"sign_status,year_group,form_group,name,surname,visit_date,visits_count"`
 	Direction string `json:"direction" enums:"asc,desc"`
 }

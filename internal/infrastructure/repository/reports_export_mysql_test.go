@@ -36,6 +36,19 @@ func TestEachVisitReportRow(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
+// The export must list the rows in the same order as the report.
+func TestEachVisitReportRow_SignStatusOrder(t *testing.T) {
+	repo, mock := newAttendanceRepo(t)
+	from := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
+	filter := provider.VisitReportFilter{OrderField: "sign_status", OrderDirection: "asc"}
+	mock.ExpectQuery(reportSelectColumns+reportFromClause+
+		" ORDER BY "+signStatusPriority+" ASC, v.surname, v.name, r.day ASC, r.visitor_id").
+		WithArgs("2026-03-02", "2026-03-03").WillReturnRows(sqlmock.NewRows(reportColumns))
+
+	require.NoError(t, repo.EachVisitReportRow(from, from.AddDate(0, 0, 1), filter, func(provider.VisitReportRow) {}))
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestEachAttendanceBatch(t *testing.T) {
 	const total = attendanceBatchSize + 1
 	repo, mock := newAttendanceRepo(t)

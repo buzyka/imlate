@@ -753,9 +753,17 @@ func TestBuildOrderClause(t *testing.T) {
 	assert.Equal(t, " ORDER BY r.day, v.surname, r.visitor_id", buildOrderClause(provider.VisitReportFilter{}))
 	assert.Equal(t, " ORDER BY r.day, v.surname, r.visitor_id", buildOrderClause(provider.VisitReportFilter{OrderField: "bogus"}))
 	assert.Equal(t, " ORDER BY v.year_group ASC, r.day ASC, r.visitor_id", buildOrderClause(provider.VisitReportFilter{OrderField: "year_group", OrderDirection: "asc"}))
-	assert.Equal(t, " ORDER BY sign_status DESC, r.day DESC, r.visitor_id", buildOrderClause(provider.VisitReportFilter{OrderField: "sign_status", OrderDirection: "desc"}))
 	assert.Equal(t, " ORDER BY r.visits_count ASC, r.day ASC, r.visitor_id", buildOrderClause(provider.VisitReportFilter{OrderField: "visits_count"}))
 	assert.Equal(t, " ORDER BY v.form_group DESC, r.day DESC, r.visitor_id", buildOrderClause(provider.VisitReportFilter{OrderField: "form_group", OrderDirection: "desc"}))
+}
+
+// Spelled out in full: signed in, signed out, not signed. The names stay A to Z in both directions.
+func TestBuildOrderClause_SignStatusPutsPeopleInTheBuildingFirst(t *testing.T) {
+	priority := "CASE WHEN (r.visits_count > 0 AND r.last_status = 'sign_in') THEN 1 WHEN r.visits_count = 0 THEN 3 ELSE 2 END"
+	assert.Equal(t, " ORDER BY "+priority+" ASC, v.surname, v.name, r.day ASC, r.visitor_id",
+		buildOrderClause(provider.VisitReportFilter{OrderField: "sign_status", OrderDirection: "asc"}))
+	assert.Equal(t, " ORDER BY "+priority+" DESC, v.surname, v.name, r.day DESC, r.visitor_id",
+		buildOrderClause(provider.VisitReportFilter{OrderField: "sign_status", OrderDirection: "desc"}))
 }
 
 // Sorting by visit_date must not repeat r.day; it only needs the unique tie-breaker.

@@ -499,8 +499,11 @@ func buildSignStatusWhere(signStatuses []string) string {
 	return " AND (" + strings.Join(conditions, " OR ") + ")"
 }
 
+// signStatusPriority puts the people in the building first, like the fire list.
+const signStatusPriority = "CASE WHEN " + signedInCondition + " THEN 1 WHEN " + notSignedCondition + " THEN 3 ELSE 2 END"
+
 var reportSortSQL = map[string]string{
-	"sign_status":  "sign_status",
+	"sign_status":  signStatusPriority,
 	"year_group":   "v.year_group",
 	"form_group":   "v.form_group",
 	"name":         "v.name",
@@ -526,6 +529,10 @@ func buildOrderClause(filter provider.VisitReportFilter) string {
 	dir := "ASC"
 	if strings.EqualFold(filter.OrderDirection, "desc") {
 		dir = "DESC"
+	}
+	// Within a status the list always reads by name, whatever the direction.
+	if filter.OrderField == "sign_status" {
+		return " ORDER BY " + sqlExpr + " " + dir + ", v.surname, v.name, r.day " + dir + ", r.visitor_id"
 	}
 	// Sorting by visit_date already orders by r.day, so don't repeat it.
 	if sqlExpr == "r.day" {
