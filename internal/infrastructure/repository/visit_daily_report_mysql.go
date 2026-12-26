@@ -295,6 +295,10 @@ const reportStatusCountsSelect = "SELECT" +
 	" COALESCE(SUM(" + signedInCondition + "), 0)," +
 	" COALESCE(SUM(" + signedOutCondition + "), 0)"
 
+// reportFromClause takes the day range as arguments; more conditions can follow.
+const reportFromClause = " FROM visit_daily_report r JOIN visitors v ON v.id = r.visitor_id" +
+	" WHERE r.day >= ? AND r.day < ? AND v.deleted_at IS NULL"
+
 // GetVisitReport reads the paginated report directly from the aggregated table.
 // The sign status filter narrows the rows and the total, but not StatusCounts.
 func (r *VisitDailyReport) GetVisitReport(from, to time.Time, filter provider.VisitReportFilter) (*provider.VisitReportResult, error) {
@@ -304,8 +308,7 @@ func (r *VisitDailyReport) GetVisitReport(from, to time.Time, filter provider.Vi
 	fromStr := from.Format(dayLayout)
 	toStr := to.Format(dayLayout)
 
-	allStatusesFromClause := " FROM visit_daily_report r JOIN visitors v ON v.id = r.visitor_id" +
-		" WHERE r.day >= ? AND r.day < ? AND v.deleted_at IS NULL" + visitorWhere
+	allStatusesFromClause := reportFromClause + visitorWhere
 	fromClause := allStatusesFromClause + signStatusWhere
 
 	countQuery := "SELECT COUNT(*)" + fromClause
@@ -331,17 +334,40 @@ func (r *VisitDailyReport) GetVisitReport(from, to time.Time, filter provider.Vi
 	dataArgs := append([]interface{}{fromStr, toStr}, visitorArgs...)
 	dataArgs = append(dataArgs, filter.PageSize, offset)
 
-	rows, err := r.Connection.Query(dataQuery, dataArgs...)
+	var result []provider.VisitReportRow
+	if err := r.eachReportRow(dataQuery, dataArgs, func(row provider.VisitReportRow) {
+		result = append(result, row)
+	}); err != nil {
+		return nil, err
+	}
+
+	return &provider.VisitReportResult{
+		Total:        total,
+		Rows:         result,
+		StatusCounts: statusCounts,
+	}, nil
+}
+
+// EachVisitReportRow implements provider.VisitDailyReportRepository.
+func (r *VisitDailyReport) EachVisitReportRow(from, to time.Time, filter provider.VisitReportFilter, fn func(provider.VisitReportRow)) error {
+	visitorWhere, visitorArgs := buildVisitorFilters(filter)
+	query := reportSelectColumns + reportFromClause + visitorWhere + buildSignStatusWhere(filter.SignStatuses) + buildOrderClause(filter)
+	args := append([]interface{}{from.Format(dayLayout), to.Format(dayLayout)}, visitorArgs...)
+	return r.eachReportRow(query, args, fn)
+}
+
+// eachReportRow runs a query that selects reportSelectColumns.
+func (r *VisitDailyReport) eachReportRow(query string, args []interface{}, fn func(provider.VisitReportRow)) error {
+	rows, err := r.Connection.Query(query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("data query failed: %w", err)
+		return fmt.Errorf("data query failed: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	var result []provider.VisitReportRow
 	for rows.Next() {
 		var row provider.VisitReportRow
 		var day time.Time
-		var emailRaw, imageRaw sql.NullString
+		var surname, emailRaw, imageRaw sql.NullString
 		var yearGroup sql.NullInt64
 		var formGroup sql.NullString
 		var signedIn, signedOut sql.NullTime
@@ -351,7 +377,7 @@ func (r *VisitDailyReport) GetVisitReport(from, to time.Time, filter provider.Vi
 			&day,
 			&row.VisitorID,
 			&row.Name,
-			&row.Surname,
+			&surname,
 			&emailRaw,
 			&imageRaw,
 			&row.IsStudent,
@@ -364,10 +390,11 @@ func (r *VisitDailyReport) GetVisitReport(from, to time.Time, filter provider.Vi
 			&duration,
 			&clear,
 		); err != nil {
-			return nil, fmt.Errorf("row scan failed: %w", err)
+			return fmt.Errorf("row scan failed: %w", err)
 		}
 
 		row.VisitDate = day
+		row.Surname = surname.String
 		row.Email = emailRaw.String
 		row.Image = imageRaw.String
 		if yearGroup.Valid {
@@ -395,17 +422,12 @@ func (r *VisitDailyReport) GetVisitReport(from, to time.Time, filter provider.Vi
 			row.ClearMinutesInside = &c
 		}
 
-		result = append(result, row)
+		fn(row)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("rows iteration failed: %w", err)
+		return fmt.Errorf("rows iteration failed: %w", err)
 	}
-
-	return &provider.VisitReportResult{
-		Total:        total,
-		Rows:         result,
-		StatusCounts: statusCounts,
-	}, nil
+	return nil
 }
 
 func buildVisitorFilters(filter provider.VisitReportFilter) (string, []interface{}) {

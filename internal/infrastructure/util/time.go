@@ -3,7 +3,7 @@ package util
 import "time"
 
 type timeStruct struct {
-	hour int
+	hour   int
 	minute int
 }
 
@@ -17,7 +17,7 @@ func SetAppLocal(loc *time.Location) {
 
 func SetCurrentTime(hour, minute int) {
 	currentTimeStruct = &timeStruct{
-		hour: hour,
+		hour:   hour,
 		minute: minute,
 	}
 }
@@ -35,7 +35,7 @@ func Now() time.Time {
 			appLocal,
 		)
 	}
-	
+
 	return time.Now().In(appLocal)
 }
 

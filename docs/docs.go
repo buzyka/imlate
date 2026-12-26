@@ -225,6 +225,70 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin-api/reports/attendance/export": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Returns one row per visitor and one column per school day as a CSV file (UTF-8 with BOM) named attendance-report-\u003cfrom\u003e.csv. Takes the same filters and order as POST /admin-api/reports/attendance, without pagination.\nA day holds the hours, or the state (Completed, Late, Signed in, Absent) when there are no hours. It is empty before the visitor was created.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "text/csv",
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-reports"
+                ],
+                "summary": "Export attendance matrix as CSV",
+                "parameters": [
+                    {
+                        "description": "Search criteria",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.PostReportsAttendanceExportRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "CSV file",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin-api/reports/visits": {
             "get": {
                 "security": [
@@ -347,6 +411,70 @@ const docTemplate = `{
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin-api/reports/visits/export": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Returns all rows of the report as a CSV file (UTF-8 with BOM) named fire-report-\u003cfrom\u003e.csv. Takes the same filters and order as POST /admin-api/reports/visits, without pagination and field selection.\nThe date range must not exceed 45 days.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "text/csv",
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-reports"
+                ],
+                "summary": "Export visitor attendance report as CSV",
+                "parameters": [
+                    {
+                        "description": "Search criteria",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.PostReportsVisitsExportRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "CSV file",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
                         }
                     },
                     "500": {
@@ -1857,11 +1985,12 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "check_in": {
-                    "description": "CheckIn and CheckOut are HH:MM in the application timezone. CheckOut is null when the last scan was a sign-in.",
+                    "description": "CheckIn is the first sign-in as HH:MM in the application timezone.",
                     "type": "string",
                     "example": "08:41"
                 },
                 "check_out": {
+                    "description": "CheckOut is the last sign-out as HH:MM in the application timezone. Null when the last scan was a sign-in.",
                     "type": "string",
                     "example": "16:07"
                 },
@@ -2356,6 +2485,26 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_http_controller_adminapi.PostReportsAttendanceExportRequest": {
+            "type": "object",
+            "properties": {
+                "filters": {
+                    "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceFilters"
+                },
+                "from": {
+                    "description": "From and To are inclusive dates (YYYY-MM-DD). The range must not exceed 45 days.",
+                    "type": "string",
+                    "example": "2026-08-31"
+                },
+                "order": {
+                    "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceOrder"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "2026-09-06"
+                }
+            }
+        },
         "internal_http_controller_adminapi.PostReportsAttendanceRequest": {
             "type": "object",
             "properties": {
@@ -2422,11 +2571,31 @@ const docTemplate = `{
                     "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceSummary"
                 },
                 "total": {
-                    "description": "Total is the number of visitors matching the filters.",
+                    "description": "Total is the number of visitors matching the filters, without those created after the last school day.",
                     "type": "integer"
                 },
                 "total_pages": {
                     "type": "integer"
+                }
+            }
+        },
+        "internal_http_controller_adminapi.PostReportsVisitsExportRequest": {
+            "type": "object",
+            "properties": {
+                "filters": {
+                    "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsVisitsFilters"
+                },
+                "from": {
+                    "description": "From and To are inclusive dates (YYYY-MM-DD). The range must not exceed 45 days.",
+                    "type": "string",
+                    "example": "2026-12-23"
+                },
+                "order": {
+                    "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsVisitsOrder"
+                },
+                "to": {
+                    "type": "string",
+                    "example": "2026-12-23"
                 }
             }
         },
@@ -2481,7 +2650,12 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "status_counts": {
-                    "$ref": "#/definitions/github_com_buzyka_imlate_internal_domain_provider.VisitReportStatusCounts"
+                    "description": "StatusCounts covers all rows matching the other filters. It does not depend on sign_status.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_buzyka_imlate_internal_domain_provider.VisitReportStatusCounts"
+                        }
+                    ]
                 },
                 "total": {
                     "description": "Total is the number of rows matching all filters, including sign_status.",

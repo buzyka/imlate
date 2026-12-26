@@ -84,6 +84,18 @@ func currentAdminUser(c *gin.Context) (*entity.User, bool) {
 	return user, true
 }
 
+// adminUsernameForLog reads the identity directly instead of via
+// currentAdminUser: that helper writes a 401/500 body when the context is
+// missing a user, which would add a second payload to the response.
+func adminUsernameForLog(c *gin.Context) string {
+	if data, exists := c.Get("id"); exists {
+		if admin, ok := data.(*entity.User); ok {
+			return admin.UserName
+		}
+	}
+	return "unknown"
+}
+
 func formatUploadSizeLimit(maxSize int64) string {
 	const megabyte = int64(1024 * 1024)
 	if maxSize > 0 && maxSize%megabyte == 0 {
