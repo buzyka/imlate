@@ -25,4 +25,8 @@ type VisitDailyReportRepository interface {
 	PendingDaysBefore(since, before time.Time) ([]time.Time, error)
 	// GetVisitReport reads the paginated report from the aggregated table.
 	GetVisitReport(from, to time.Time, filter VisitReportFilter) (*VisitReportResult, error)
+	// GetAttendanceReport reads one page of visitors with their rows for the
+	// given school days, plus totals per day over all visitors matching the
+	// filter. days must be ordered ascending. SignStatuses is ignored.
+	GetAttendanceReport(days []SchoolDay, filter VisitReportFilter) (*AttendanceReport, error)
 }
