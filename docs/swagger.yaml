@@ -152,6 +152,12 @@ definitions:
         items:
           type: string
         type: array
+      surname:
+        description: |-
+          Surname filters by a case-insensitive part of the surname: "jones" finds "Smith-Jones".
+          The value is trimmed; a blank value is ignored. Must not exceed 64 characters.
+        maxLength: 64
+        type: string
       year_group:
         items:
           type: integer
@@ -396,12 +402,7 @@ definitions:
       page:
         type: integer
       status_counts:
-        allOf:
-        - $ref: '#/definitions/github_com_buzyka_imlate_internal_domain_provider.VisitReportStatusCounts'
-        description: |-
-          StatusCounts is the number of rows per sign status for the requested date range and
-          visitor filters. It does not depend on the sign_status filter or on paging, so the sum
-          equals total only when sign_status is not set.
+        $ref: '#/definitions/github_com_buzyka_imlate_internal_domain_provider.VisitReportStatusCounts'
       total:
         description: Total is the number of rows matching all filters, including sign_status.
         type: integer
