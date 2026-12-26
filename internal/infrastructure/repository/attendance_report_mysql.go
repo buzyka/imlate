@@ -42,8 +42,7 @@ var attendanceHoursSortSQL = map[string]string{
 
 // GetAttendanceReport implements provider.VisitDailyReportRepository.
 func (r *VisitDailyReport) GetAttendanceReport(days []provider.SchoolDay, filter provider.VisitReportFilter) (*provider.AttendanceReport, error) {
-	visitorWhere, visitorArgs := buildVisitorFilters(filter)
-	where := " WHERE v.deleted_at IS NULL" + visitorWhere
+	where, visitorArgs := attendanceVisitorWhere(days, filter)
 
 	report := &provider.AttendanceReport{}
 	if err := r.Connection.QueryRow("SELECT COUNT(*) FROM visitors v"+where, visitorArgs...).Scan(&report.Total); err != nil {
@@ -75,8 +74,8 @@ const attendanceBatchSize = 500
 // EachAttendanceBatch implements provider.VisitDailyReportRepository.
 func (r *VisitDailyReport) EachAttendanceBatch(days []provider.SchoolDay, filter provider.VisitReportFilter, fn func(*provider.AttendanceReport)) error {
 	filter.Page, filter.PageSize = 0, 0
-	visitorWhere, visitorArgs := buildVisitorFilters(filter)
-	visitors, err := r.attendanceVisitors(days, filter, " WHERE v.deleted_at IS NULL"+visitorWhere, visitorArgs)
+	where, visitorArgs := attendanceVisitorWhere(days, filter)
+	visitors, err := r.attendanceVisitors(days, filter, where, visitorArgs)
 	if err != nil {
 		return err
 	}
@@ -90,6 +89,18 @@ func (r *VisitDailyReport) EachAttendanceBatch(days []provider.SchoolDay, filter
 		fn(report)
 	}
 	return nil
+}
+
+// attendanceVisitorWhere leaves out visitors created after the last school day:
+// they would only get an empty row. Without school days nobody is left out.
+func attendanceVisitorWhere(days []provider.SchoolDay, filter provider.VisitReportFilter) (string, []interface{}) {
+	visitorWhere, args := buildVisitorFilters(filter)
+	where := " WHERE v.deleted_at IS NULL" + visitorWhere
+	if len(days) > 0 {
+		where += " AND (v.created_at IS NULL OR v.created_at < ?)"
+		args = append(args, days[len(days)-1].EndsAt.UTC().Format(dateTimeLayout))
+	}
+	return where, args
 }
 
 // attendanceVisitors reads one page of visitors, or all of them when PageSize is 0.

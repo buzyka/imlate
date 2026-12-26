@@ -100,8 +100,9 @@ type PostReportsVisitsResponse struct {
 	Page  int `json:"page"`
 	Limit int `json:"limit"`
 	// Total is the number of rows matching all filters, including sign_status.
-	Total        int                              `json:"total"`
-	TotalPages   int                              `json:"total_pages"`
+	Total      int `json:"total"`
+	TotalPages int `json:"total_pages"`
+	// StatusCounts covers all rows matching the other filters. It does not depend on sign_status.
 	StatusCounts provider.VisitReportStatusCounts `json:"status_counts"`
 	Data         []map[string]interface{}         `json:"data"`
 }

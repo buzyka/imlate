@@ -367,7 +367,7 @@ func (r *VisitDailyReport) eachReportRow(query string, args []interface{}, fn fu
 	for rows.Next() {
 		var row provider.VisitReportRow
 		var day time.Time
-		var emailRaw, imageRaw sql.NullString
+		var surname, emailRaw, imageRaw sql.NullString
 		var yearGroup sql.NullInt64
 		var formGroup sql.NullString
 		var signedIn, signedOut sql.NullTime
@@ -377,7 +377,7 @@ func (r *VisitDailyReport) eachReportRow(query string, args []interface{}, fn fu
 			&day,
 			&row.VisitorID,
 			&row.Name,
-			&row.Surname,
+			&surname,
 			&emailRaw,
 			&imageRaw,
 			&row.IsStudent,
@@ -394,6 +394,7 @@ func (r *VisitDailyReport) eachReportRow(query string, args []interface{}, fn fu
 		}
 
 		row.VisitDate = day
+		row.Surname = surname.String
 		row.Email = emailRaw.String
 		row.Image = imageRaw.String
 		if yearGroup.Valid {

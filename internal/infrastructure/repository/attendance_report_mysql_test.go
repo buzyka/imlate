@@ -21,6 +21,8 @@ const (
 		" FROM visit_daily_report r WHERE r.day >= ? AND r.day <= ? AND r.visitor_id IN (?, ?)"
 	attendanceTotalsTailSQL = " CROSS JOIN visitors v LEFT JOIN visit_daily_report r ON r.day = d.day AND r.visitor_id = v.id"
 	attendanceExistedSQL    = "(v.created_at IS NULL OR v.created_at < d.ends_at)"
+	attendanceCreatedSQL    = " AND (v.created_at IS NULL OR v.created_at < ?)"
+	attendanceLastDayEnd    = "2026-10-26 23:00:00"
 )
 
 var (
@@ -66,22 +68,22 @@ func attendanceVisitorRows() *sqlmock.Rows {
 func TestGetAttendanceReport_Success(t *testing.T) {
 	repo, mock := newAttendanceRepo(t)
 	isStudent := true
-	where := " WHERE v.deleted_at IS NULL AND v.is_student = ? AND v.surname LIKE ? ESCAPE '\\\\'"
+	where := " WHERE v.deleted_at IS NULL AND v.is_student = ? AND v.surname LIKE ? ESCAPE '\\\\'" + attendanceCreatedSQL
 	login := time.Date(2026, 10, 23, 6, 40, 0, 0, time.UTC)
 	logout := login.Add(7 * time.Hour)
 	friday := time.Date(2026, 10, 23, 0, 0, 0, 0, time.UTC)
 
-	mock.ExpectQuery("SELECT COUNT(*) FROM visitors v"+where).WithArgs(true, "%lov%").
+	mock.ExpectQuery("SELECT COUNT(*) FROM visitors v"+where).WithArgs(true, "%lov%", attendanceLastDayEnd).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(12))
 	mock.ExpectQuery(attendanceVisitorsSQL+where+" ORDER BY v.surname ASC, v.id LIMIT ? OFFSET ?").
-		WithArgs(true, "%lov%", 5, 10).WillReturnRows(attendanceVisitorRows())
+		WithArgs(true, "%lov%", attendanceLastDayEnd, 5, 10).WillReturnRows(attendanceVisitorRows())
 	mock.ExpectQuery(attendanceRowsSQL).WithArgs("2026-10-23", "2026-10-26", int32(1), int32(2)).
 		WillReturnRows(sqlmock.NewRows(attendanceRowColumns).
 			AddRow(1, friday, 2, false, login, logout, 420, 400).
 			AddRow(2, friday, 0, false, nil, nil, nil, nil))
 	mock.ExpectQuery(attendanceTotalsSelect + " FROM " + attendanceDaysSQL + attendanceTotalsTailSQL + where +
 		" AND " + attendanceExistedSQL + " GROUP BY d.day ORDER BY d.day").
-		WithArgs(append(append([]driver.Value{}, attendanceDayArgs...), true, "%lov%")...).
+		WithArgs(append(append([]driver.Value{}, attendanceDayArgs...), true, "%lov%", attendanceLastDayEnd)...).
 		// SUM returns DECIMAL, which the driver delivers as bytes.
 		WillReturnRows(sqlmock.NewRows(attendanceTotalColumns).
 			AddRow(friday, 12, []byte("9"), []byte("2"), []byte("3000"), 8, []byte("2800"), 9))
@@ -159,6 +161,18 @@ func TestGetAttendanceReport_PagePastTheEnd(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestAttendanceVisitorWhere(t *testing.T) {
+	filter := provider.VisitReportFilter{YearGroups: []int{9}}
+
+	where, args := attendanceVisitorWhere(attendanceTestDays(t), filter)
+	assert.Equal(t, " WHERE v.deleted_at IS NULL AND v.year_group IN (?)"+attendanceCreatedSQL, where)
+	assert.Equal(t, []interface{}{9, attendanceLastDayEnd}, args)
+
+	where, args = attendanceVisitorWhere(nil, filter)
+	assert.Equal(t, " WHERE v.deleted_at IS NULL AND v.year_group IN (?)", where)
+	assert.Equal(t, []interface{}{9}, args)
+}
+
 func TestBuildAttendanceOrder(t *testing.T) {
 	days := attendanceTestDays(t)
 	order := func(field, direction string, days []provider.SchoolDay) (string, string, []interface{}) {
@@ -194,7 +208,7 @@ func TestGetAttendanceReport_HoursOrderArguments(t *testing.T) {
 	filter := provider.VisitReportFilter{YearGroups: []int{9}, OrderField: "total_hours", OrderDirection: "desc", Page: 1, PageSize: 20}
 	mock.ExpectQuery(q("SELECT COUNT(*)")).WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 	mock.ExpectQuery(q("ORDER BY COALESCE(h.minutes, 0) DESC, v.id LIMIT ? OFFSET ?")).
-		WithArgs(append(append([]driver.Value{}, attendanceDayArgs...), 9, 20, 0)...).
+		WithArgs(append(append([]driver.Value{}, attendanceDayArgs...), 9, attendanceLastDayEnd, 20, 0)...).
 		WillReturnRows(sqlmock.NewRows(attendanceVisitorColumns))
 	mock.ExpectQuery(q("SELECT d.day")).WillReturnRows(sqlmock.NewRows(attendanceTotalColumns))
 
