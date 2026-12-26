@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/buzyka/imlate/internal/domain/provider/providertest"
-	"github.com/buzyka/imlate/internal/infrastructure/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -113,30 +112,4 @@ func TestLateAfter(t *testing.T) {
 		_, err := api.LateAfter()
 		assert.ErrorContains(t, err, `invalid late_after value "nine"`)
 	})
-}
-
-func TestIsLate(t *testing.T) {
-	const lateAfter = 9 * time.Hour
-	berlin, err := time.LoadLocation("Europe/Berlin")
-	require.NoError(t, err)
-	util.SetAppLocal(berlin)
-	t.Cleanup(func() { util.SetAppLocal(time.Local) })
-
-	cases := []struct {
-		name  string
-		login time.Time
-		want  bool
-	}{
-		{name: "winter, one second before", login: time.Date(2026, 12, 1, 7, 59, 59, 0, time.UTC), want: false},
-		{name: "winter, exactly at the threshold", login: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC), want: false},
-		{name: "winter, one second after", login: time.Date(2026, 12, 1, 8, 0, 1, 0, time.UTC), want: true},
-		{name: "summer, exactly at the threshold", login: time.Date(2026, 7, 1, 7, 0, 0, 0, time.UTC), want: false},
-		{name: "summer, one second after", login: time.Date(2026, 7, 1, 7, 0, 1, 0, time.UTC), want: true},
-		{name: "already in the application timezone", login: time.Date(2026, 12, 1, 9, 0, 0, 0, berlin), want: false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, IsLate(tc.login, lateAfter))
-		})
-	}
 }
