@@ -54,3 +54,23 @@ func (m *VisitDailyReportRepositoryMock) GetAttendanceReport(days []provider.Sch
 	}
 	return args.Get(0).(*provider.AttendanceReport), args.Error(1)
 }
+
+func (m *VisitDailyReportRepositoryMock) EachVisitReportRow(from, to time.Time, filter provider.VisitReportFilter, fn func(provider.VisitReportRow)) error {
+	args := m.Called(from, to, filter)
+	if rows, ok := args.Get(0).([]provider.VisitReportRow); ok {
+		for _, row := range rows {
+			fn(row)
+		}
+	}
+	return args.Error(1)
+}
+
+func (m *VisitDailyReportRepositoryMock) EachAttendanceBatch(days []provider.SchoolDay, filter provider.VisitReportFilter, fn func(*provider.AttendanceReport)) error {
+	args := m.Called(days, filter)
+	if batches, ok := args.Get(0).([]*provider.AttendanceReport); ok {
+		for _, batch := range batches {
+			fn(batch)
+		}
+	}
+	return args.Error(1)
+}

@@ -29,4 +29,13 @@ type VisitDailyReportRepository interface {
 	// given school days, plus totals per day over all visitors matching the
 	// filter. days must be ordered ascending. SignStatuses is ignored.
 	GetAttendanceReport(days []SchoolDay, filter VisitReportFilter) (*AttendanceReport, error)
+	// EachVisitReportRow calls fn for every row of the visit report, in order
+	// and without pagination. All rows come from one query, so they are a
+	// consistent snapshot. Page and PageSize are ignored.
+	EachVisitReportRow(from, to time.Time, filter VisitReportFilter, fn func(VisitReportRow)) error
+	// EachAttendanceBatch calls fn for consecutive groups of all visitors
+	// matching the filter, in order. Only Visitors and Rows of the report are
+	// set. The visitors are read once, so nobody is repeated or skipped. Page,
+	// PageSize and SignStatuses are ignored.
+	EachAttendanceBatch(days []SchoolDay, filter VisitReportFilter, fn func(*AttendanceReport)) error
 }

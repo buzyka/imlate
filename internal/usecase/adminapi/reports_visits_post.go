@@ -136,39 +136,12 @@ func (a *AdminAPI) GetPostReportsVisits(req *PostReportsVisitsRequest) (*PostRep
 		return nil, fmt.Errorf("%w: 'limit' must not exceed %d", ErrInvalidRequestFormat, MaxReportsVisitsPageSize)
 	}
 
-	filter := provider.VisitReportFilter{
-		Page:     page,
-		PageSize: pageSize,
+	filter, err := buildVisitsFilter(req.Filters, req.Order)
+	if err != nil {
+		return nil, err
 	}
-
-	if req.Filters != nil {
-		filter.IsStudent = req.Filters.IsStudent
-
-		for _, s := range req.Filters.SignStatus {
-			if !validSignStatuses[s] {
-				return nil, fmt.Errorf("%w: invalid 'sign_status' value '%s', must be one of 'signed_in', 'signed_out', 'not_signed'", ErrInvalidRequestFormat, s)
-			}
-		}
-		filter.SignStatuses = req.Filters.SignStatus
-		filter.YearGroups = req.Filters.YearGroup
-		filter.FormGroups = normalizeFormGroupFilter(req.Filters.FormGroup)
-
-		filter.Surname, err = normalizeSurnameFilter(req.Filters.Surname)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if req.Order != nil {
-		if !allowedSortFields[req.Order.Field] {
-			return nil, fmt.Errorf("%w: unsupported sort field '%s'", ErrInvalidRequestFormat, req.Order.Field)
-		}
-		if !allowedSortDirections[req.Order.Direction] {
-			return nil, fmt.Errorf("%w: unsupported sort direction '%s', must be 'asc' or 'desc'", ErrInvalidRequestFormat, req.Order.Direction)
-		}
-		filter.OrderField = req.Order.Field
-		filter.OrderDirection = req.Order.Direction
-	}
+	filter.Page = page
+	filter.PageSize = pageSize
 
 	if toTime.Before(fromTime) {
 		toTime, fromTime = fromTime, toTime
@@ -200,6 +173,39 @@ func (a *AdminAPI) GetPostReportsVisits(req *PostReportsVisitsRequest) (*PostRep
 		StatusCounts: report.StatusCounts,
 		Data:         data,
 	}, nil
+}
+
+// buildVisitsFilter validates the filters and the order of the visits report.
+func buildVisitsFilter(filters *PostReportsVisitsFilters, order *PostReportsVisitsOrder) (provider.VisitReportFilter, error) {
+	var filter provider.VisitReportFilter
+	if filters != nil {
+		for _, s := range filters.SignStatus {
+			if !validSignStatuses[s] {
+				return filter, fmt.Errorf("%w: invalid 'sign_status' value '%s', must be one of 'signed_in', 'signed_out', 'not_signed'", ErrInvalidRequestFormat, s)
+			}
+		}
+		surname, err := normalizeSurnameFilter(filters.Surname)
+		if err != nil {
+			return filter, err
+		}
+		filter.Surname = surname
+		filter.IsStudent = filters.IsStudent
+		filter.SignStatuses = filters.SignStatus
+		filter.YearGroups = filters.YearGroup
+		filter.FormGroups = normalizeFormGroupFilter(filters.FormGroup)
+	}
+
+	if order != nil {
+		if !allowedSortFields[order.Field] {
+			return filter, fmt.Errorf("%w: unsupported sort field '%s'", ErrInvalidRequestFormat, order.Field)
+		}
+		if !allowedSortDirections[order.Direction] {
+			return filter, fmt.Errorf("%w: unsupported sort direction '%s', must be 'asc' or 'desc'", ErrInvalidRequestFormat, order.Direction)
+		}
+		filter.OrderField = order.Field
+		filter.OrderDirection = order.Direction
+	}
+	return filter, nil
 }
 
 // normalizeSurnameFilter trims the requested surname and checks its length in

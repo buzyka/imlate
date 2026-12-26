@@ -3,6 +3,7 @@ package repository
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/buzyka/imlate/internal/domain/provider"
@@ -68,14 +69,42 @@ func (r *VisitDailyReport) GetAttendanceReport(days []provider.SchoolDay, filter
 	return report, nil
 }
 
+// attendanceBatchSize bounds the placeholders of one query and the rows held in memory.
+const attendanceBatchSize = 500
+
+// EachAttendanceBatch implements provider.VisitDailyReportRepository.
+func (r *VisitDailyReport) EachAttendanceBatch(days []provider.SchoolDay, filter provider.VisitReportFilter, fn func(*provider.AttendanceReport)) error {
+	filter.Page, filter.PageSize = 0, 0
+	visitorWhere, visitorArgs := buildVisitorFilters(filter)
+	visitors, err := r.attendanceVisitors(days, filter, " WHERE v.deleted_at IS NULL"+visitorWhere, visitorArgs)
+	if err != nil {
+		return err
+	}
+	for batch := range slices.Chunk(visitors, attendanceBatchSize) {
+		report := &provider.AttendanceReport{Visitors: batch}
+		if len(days) > 0 {
+			if report.Rows, err = r.attendanceRows(days, batch); err != nil {
+				return err
+			}
+		}
+		fn(report)
+	}
+	return nil
+}
+
+// attendanceVisitors reads one page of visitors, or all of them when PageSize is 0.
 func (r *VisitDailyReport) attendanceVisitors(days []provider.SchoolDay, filter provider.VisitReportFilter, where string, whereArgs []interface{}) ([]provider.AttendanceVisitor, error) {
 	join, order, args := buildAttendanceOrder(days, filter)
 	args = append(args, whereArgs...)
-	args = append(args, filter.PageSize, (filter.Page-1)*filter.PageSize)
+	limit := ""
+	if filter.PageSize > 0 {
+		limit = " LIMIT ? OFFSET ?"
+		args = append(args, filter.PageSize, (filter.Page-1)*filter.PageSize)
+	}
 
 	rows, err := r.Connection.Query(
 		"SELECT v.id, v.name, v.surname, v.form_group, v.year_group, v.is_student, v.created_at FROM visitors v"+
-			join+where+order+" LIMIT ? OFFSET ?",
+			join+where+order+limit,
 		args...,
 	)
 	if err != nil {
