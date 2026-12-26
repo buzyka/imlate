@@ -268,6 +268,22 @@ definitions:
     required:
     - key
     type: object
+  internal_http_controller_adminapi.AttendanceSettings:
+    properties:
+      late_after:
+        description: |-
+          LateAfter is the time of day (HH:MM, 00:00-23:59) after which the first sign-in of the day counts
+          as late. Signing in exactly at this time is not late. The time is in the application timezone.
+        example: "09:00"
+        type: string
+    type: object
+  internal_http_controller_adminapi.AuthErrorResponse:
+    properties:
+      code:
+        type: integer
+      message:
+        type: string
+    type: object
   internal_http_controller_adminapi.CreateUserRequest:
     properties:
       name:
@@ -750,6 +766,74 @@ paths:
       summary: Search visitor attendance report
       tags:
       - admin-reports
+  /admin-api/settings/attendance:
+    get:
+      description: Returns the school-wide lateness threshold. Defaults to 09:00 when
+        it has never been saved.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AttendanceSettings'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Get attendance settings
+      tags:
+      - admin-settings
+    put:
+      consumes:
+      - application/json
+      description: Saves the school-wide lateness threshold and returns the saved
+        settings.
+      parameters:
+      - description: Attendance settings
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_http_controller_adminapi.AttendanceSettings'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AttendanceSettings'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Update attendance settings
+      tags:
+      - admin-settings
   /admin-api/theme:
     get:
       description: Returns current tracking page theme assets and timing settings.
