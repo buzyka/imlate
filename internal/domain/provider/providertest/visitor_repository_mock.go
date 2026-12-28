@@ -87,3 +87,8 @@ func (m *VisitorRepositoryMock) UpdateVisitorImage(id int32, imagePath string) e
 	args := m.Called(id, imagePath)
 	return args.Error(0)
 }
+
+func (m *VisitorRepositoryMock) VisitorExists(id int32) (bool, error) {
+	args := m.Called(id)
+	return args.Bool(0), args.Error(1)
+}

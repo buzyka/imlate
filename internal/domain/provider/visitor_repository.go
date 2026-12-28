@@ -29,6 +29,8 @@ type VisitorRepository interface {
 	GetAll() ([]*entity.Visitor, error)
 	FindAll(opts ...VisitorFilterOption) ([]*entity.Visitor, error)
 	FindById(id int32) (*entity.Visitor, error)
+	// VisitorExists reports whether there is a non-deleted visitor with this ID.
+	VisitorExists(id int32) (bool, error)
 	FindByKey(key string) (*entity.VisitDetails, error)
 
 	AddKeyToVisitor(visitor *entity.Visitor, key string) error

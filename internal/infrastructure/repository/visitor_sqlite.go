@@ -541,3 +541,12 @@ func (r *Visitor) AddRandomImage(student *entity.Visitor) {
 	fName := rmd.Intn(11) + 1
 	student.Image = fmt.Sprintf("/assets/img/teachers/%d.jpg", fName)
 }
+
+// VisitorExists implements provider.VisitorRepository.
+func (r *Visitor) VisitorExists(id int32) (bool, error) {
+	var exists bool
+	if err := r.Connection.QueryRow("SELECT EXISTS(SELECT 1 FROM visitors WHERE id = ? AND deleted_at IS NULL)", id).Scan(&exists); err != nil {
+		return false, fmt.Errorf("visitor exists query failed: %w", err)
+	}
+	return exists, nil
+}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/buzyka/imlate/internal/domain/entity"
+	"github.com/buzyka/imlate/internal/domain/provider"
 	"github.com/google/uuid"
 )
 
@@ -100,4 +101,43 @@ func (r *VisitorTrack) CountEventsByVisitorIdSince(visitorId int32, date time.Ti
 		return 0, err
 	}
 	return count, nil
+}
+
+// FindVisitorDayTracks implements provider.VisitorTrackRepository. Deleted
+// users stay in the join, otherwise their tracks would lose the name.
+func (r *VisitorTrack) FindVisitorDayTracks(visitorID int32, day time.Time) ([]provider.VisitorDayTrack, error) {
+	start, end := dayBounds(day)
+	rows, err := r.Connection.Query(
+		"SELECT t.id, t.created_at, t.key_id IS NOT NULL, t.admin_id IS NOT NULL, t.description, u.role, u.name, u.surname, u.username"+
+			" FROM track t LEFT JOIN users u ON u.id = t.admin_id"+
+			" WHERE t.visitor_id = ? AND t.created_at >= ? AND t.created_at < ? ORDER BY t.created_at, t.id",
+		visitorID, start, end,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("visitor tracks query failed: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var tracks []provider.VisitorDayTrack
+	for rows.Next() {
+		var track provider.VisitorDayTrack
+		var description, role, name, surname, username sql.NullString
+		if err := rows.Scan(
+			&track.ID, &track.CreatedAt, &track.HasKey, &track.HasAuthorID, &description,
+			&role, &name, &surname, &username,
+		); err != nil {
+			return nil, fmt.Errorf("visitor tracks scan failed: %w", err)
+		}
+		track.Description = description.String
+		if role.Valid {
+			track.Author = &provider.TrackAuthor{
+				Role: entity.UserRole(role.String), Name: name.String, Surname: surname.String, Username: username.String,
+			}
+		}
+		tracks = append(tracks, track)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("visitor tracks iteration failed: %w", err)
+	}
+	return tracks, nil
 }

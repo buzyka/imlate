@@ -224,6 +224,7 @@ func registerAdminRoutes(r *gin.Engine) {
 	adminGroup.GET("/visitors", adminController.ListVisitorsHandler())
 	adminGroup.GET("/visitors/form-groups", adminController.ListFormGroupsHandler())
 	adminGroup.GET("/visitors/:id", adminController.GetVisitorHandler())
+	adminGroup.GET("/visitors/:id/tracks", adminController.VisitorTracksHandler())
 	adminGroup.POST("/visitors", adminController.CreateVisitorHandler())
 	adminGroup.PUT("/visitors/:id", adminController.UpdateVisitorHandler())
 	adminGroup.POST("/visitors/:id/image", adminController.UploadVisitorImageHandler())
