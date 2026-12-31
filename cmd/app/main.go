@@ -247,6 +247,7 @@ func registerAdminRoutes(r *gin.Engine) {
 	adminGroup.POST("/reports/visits", adminController.VisitsReportsPostHandler())
 	adminGroup.POST("/reports/visits/export", adminController.VisitsReportsExportHandler())
 	adminGroup.POST("/reports/attendance", adminController.AttendanceReportsPostHandler())
+	adminGroup.POST("/reports/erp-sync-errors", adminController.ERPSyncErrorsReportHandler())
 	adminGroup.POST("/reports/attendance/export", adminController.AttendanceReportsExportHandler())
 	adminGroup.POST("/track/visit", adminController.ManualTrackHandler())
 

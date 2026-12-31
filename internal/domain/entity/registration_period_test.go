@@ -225,3 +225,21 @@ func TestSchedule_IsAfterLastPeriod(t *testing.T) {
 	empty := &Schedule{}
 	assert.False(t, empty.IsAfterLastPeriod(now))
 }
+
+func TestGetPeriodByType_ReturnsEarliest(t *testing.T) {
+	start := time.Date(2026, 2, 1, 7, 40, 0, 0, time.UTC)
+	schedule := &Schedule{}
+	for _, period := range []*RegistrationPeriod{
+		{ID: 1, Type: "AM", Start: start.Add(time.Minute)},
+		{ID: 5, Type: "AM", Start: start},
+		{ID: 3, Type: "AM", Start: start},
+		{ID: 2, Type: "PM", Start: start.Add(-time.Hour)},
+	} {
+		schedule.AddPeriod(period)
+	}
+	for range 50 {
+		period, ok := schedule.GetPeriodByType("AM")
+		assert.True(t, ok)
+		assert.Equal(t, int32(3), period.ID)
+	}
+}

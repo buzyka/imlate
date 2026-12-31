@@ -282,6 +282,69 @@
                 }
             }
         },
+        "/admin-api/reports/erp-sync-errors": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Returns the scans that were saved but not (fully) sent to iSAMS, newest first by default. Times are in the application timezone.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-reports"
+                ],
+                "summary": "Get the iSAMS sync error log",
+                "parameters": [
+                    {
+                        "description": "Search criteria",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.PostReportsERPSyncErrorsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.PostReportsERPSyncErrorsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin-api/reports/visits": {
             "get": {
                 "security": [
@@ -784,7 +847,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Manually records a visitor sign-in/sign-out event on behalf of a visitor by an admin.\nUsed when a visitor forgot their key, lost it, or is otherwise unable to use it.",
+                "description": "Manually records a visitor sign-in/sign-out event on behalf of a visitor by an admin.\nUsed when a visitor forgot their key, lost it, or is otherwise unable to use it.\nOnce the scan is saved the answer is 200, even when it could not be sent to iSAMS: see `erp_sync`. Do not repeat such a request, it would record a second scan.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2161,6 +2224,119 @@
                 }
             }
         },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.ERPSyncErrorAdmin": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.ERPSyncErrorItem": {
+            "type": "object",
+            "properties": {
+                "admin": {
+                    "description": "Admin is the admin or the terminal that recorded the scan, null when unknown.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.ERPSyncErrorAdmin"
+                        }
+                    ]
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "erp_response": {
+                    "type": "string"
+                },
+                "erp_school_id": {
+                    "type": "string"
+                },
+                "erp_status_code": {
+                    "description": "ErpStatusCode and ErpResponse are the HTTP answer of iSAMS (max 16 KB), null when there was none.",
+                    "type": "integer"
+                },
+                "error_type": {
+                    "type": "string",
+                    "enum": [
+                        "client_init",
+                        "connection",
+                        "periods_unavailable",
+                        "status_unavailable",
+                        "no_registration_period",
+                        "student_schedule_not_found",
+                        "rejected",
+                        "partial",
+                        "internal"
+                    ]
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "period_id": {
+                    "description": "PeriodID is the iSAMS registration period that failed, null when no period was involved.",
+                    "type": "integer"
+                },
+                "signed_in": {
+                    "type": "boolean"
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "kiosk",
+                        "manual"
+                    ]
+                },
+                "track_id": {
+                    "type": "integer"
+                },
+                "track_time": {
+                    "type": "string"
+                },
+                "visitor": {
+                    "description": "Visitor is null when the visitor was deleted.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.ERPSyncErrorVisitor"
+                        }
+                    ]
+                },
+                "visitor_id": {
+                    "description": "VisitorID is present also when the visitor was deleted.",
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.ERPSyncErrorVisitor": {
+            "type": "object",
+            "properties": {
+                "form_group": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "is_student": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "surname": {
+                    "type": "string"
+                },
+                "year_group": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceFilters": {
             "type": "object",
             "properties": {
@@ -2208,6 +2384,71 @@
                         "year_group",
                         "total_hours",
                         "total_clear_hours"
+                    ]
+                }
+            }
+        },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsERPSyncErrorsFilter": {
+            "type": "object",
+            "properties": {
+                "error_type": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "client_init",
+                            "connection",
+                            "periods_unavailable",
+                            "status_unavailable",
+                            "no_registration_period",
+                            "student_schedule_not_found",
+                            "rejected",
+                            "partial",
+                            "internal"
+                        ]
+                    }
+                },
+                "source": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "kiosk",
+                            "manual"
+                        ]
+                    }
+                },
+                "surname": {
+                    "description": "Surname filters by a case-insensitive part of the surname. Deleted visitors are not found by surname.",
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "visitor_id": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsERPSyncErrorsOrder": {
+            "type": "object",
+            "properties": {
+                "direction": {
+                    "description": "Direction defaults to desc.",
+                    "type": "string",
+                    "enum": [
+                        "asc",
+                        "desc"
+                    ]
+                },
+                "field": {
+                    "description": "Field defaults to created_at.",
+                    "type": "string",
+                    "enum": [
+                        "created_at",
+                        "surname",
+                        "error_type"
                     ]
                 }
             }
@@ -2434,6 +2675,43 @@
                 }
             }
         },
+        "github_com_buzyka_imlate_internal_usecase_tracking.SyncResult": {
+            "type": "object",
+            "properties": {
+                "error_type": {
+                    "description": "ErrorType is present only when the status is failed.",
+                    "type": "string",
+                    "enum": [
+                        "client_init",
+                        "connection",
+                        "periods_unavailable",
+                        "status_unavailable",
+                        "no_registration_period",
+                        "student_schedule_not_found",
+                        "rejected",
+                        "partial",
+                        "internal"
+                    ]
+                },
+                "log_id": {
+                    "description": "LogID is the entry in the sync error log. It is absent when the entry could not be saved.",
+                    "type": "integer"
+                },
+                "message": {
+                    "description": "Message is a text for the user. It is present only when the status is failed.",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status is skipped for visitors who are not iSAMS students and when the integration is off.",
+                    "type": "string",
+                    "enum": [
+                        "ok",
+                        "failed",
+                        "skipped"
+                    ]
+                }
+            }
+        },
         "internal_http_controller_adminapi.AddKeyRequest": {
             "type": "object",
             "required": [
@@ -2584,6 +2862,14 @@
         "internal_http_controller_adminapi.ManualTrackResponse": {
             "type": "object",
             "properties": {
+                "erp_sync": {
+                    "description": "ERPSync tells whether the scan was sent to iSAMS. The scan is saved in any case.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_tracking.SyncResult"
+                        }
+                    ]
+                },
                 "track_date": {
                     "type": "string"
                 },
@@ -2693,6 +2979,68 @@
                     "type": "integer"
                 },
                 "total_pages": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_http_controller_adminapi.PostReportsERPSyncErrorsRequest": {
+            "type": "object",
+            "properties": {
+                "filters": {
+                    "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsERPSyncErrorsFilter"
+                },
+                "from": {
+                    "description": "From and To are days in the application timezone, both inclusive. The range must not exceed 92 days.",
+                    "type": "string",
+                    "example": "2026-12-01"
+                },
+                "limit": {
+                    "description": "Limit is the page size. Defaults to 50.",
+                    "type": "integer",
+                    "default": 50,
+                    "maximum": 500,
+                    "minimum": 1
+                },
+                "order": {
+                    "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsERPSyncErrorsOrder"
+                },
+                "page": {
+                    "description": "Page is the 1-based page number. Defaults to 1.",
+                    "type": "integer",
+                    "default": 1,
+                    "maximum": 1000000,
+                    "minimum": 1
+                },
+                "to": {
+                    "type": "string",
+                    "example": "2026-12-31"
+                }
+            }
+        },
+        "internal_http_controller_adminapi.PostReportsERPSyncErrorsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.ERPSyncErrorItem"
+                    }
+                },
+                "error_type_counts": {
+                    "description": "ErrorTypeCounts covers the entries matching the other filters. It does not depend on the error_type\nfilter. Types without entries are left out.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "total": {
+                    "description": "Total is the number of entries matching all filters, including error_type.",
                     "type": "integer"
                 }
             }

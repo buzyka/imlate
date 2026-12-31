@@ -114,7 +114,36 @@ the threshold is converted to UTC separately for each day, which takes daylight 
 | `POST` | `/admin-api/reports/attendance` | Attendance matrix: one row per visitor, one cell per school day, plus totals |
 | `POST` | `/admin-api/reports/visits/export` | All rows of the visits report as a CSV file |
 | `POST` | `/admin-api/reports/attendance/export` | The attendance matrix of all matching visitors as a CSV file |
+| `POST` | `/admin-api/reports/erp-sync-errors` | Scans that were saved but not (fully) sent to iSAMS, with filters, sorting and `error_type_counts` |
 | `POST` | `/admin-api/track/visit` | Manual sign-in/out on behalf of a visitor |
+
+Sending scans to iSAMS (`erp_sync` in the responses of `/admin-api/track/visit` and `/find-and-track`):
+
+- Once the scan is saved the response is always 200. **Do not repeat such a request:** it would record a second scan and
+  turn a sign-in into a sign-out.
+- `status` is `ok`, `failed` or `skipped`. It is `skipped` for staff, for visitors without an iSAMS ID and when the
+  integration is off.
+- `failed` comes with `error_type`, a `message` for the user and the `log_id` of the entry in the error log. `log_id` is
+  missing when the entry could not be saved. The technical details are only in the log.
+
+| `error_type` | Meaning |
+|---|---|
+| `client_init` | No access token, for example because of wrong credentials |
+| `connection` | Network error, timeout (10 seconds per request) or 5xx on any step before the lessons |
+| `periods_unavailable` | No division of the student returned its registration periods |
+| `status_unavailable` | The current registration could not be read, so nothing was sent |
+| `no_registration_period` | There is no main registration period today: weekend, holidays or no timetable |
+| `student_schedule_not_found` | The student has no iSAMS division or no main period |
+| `rejected` | iSAMS answered the main registration with 4xx |
+| `partial` | The main registration was sent, but some lessons were not, or one of the divisions could not be read. `message` lists the periods and divisions |
+| `internal` | Everything else, for example the default absence code is not loaded |
+
+Error log rules:
+
+- `from` and `to` are days in `APP_LOCAL_TIMEZONE`, both inclusive, max 92 days. Times are returned in the same timezone.
+- `visitor` is `null` for a deleted visitor, `visitor_id` stays. Deleted visitors are not found by surname.
+- `error_type_counts` ignores the `error_type` filter, `total` does not.
+- `erp_response` is what iSAMS answered, cut to 16 KB. Entries are never deleted automatically.
 
 Visits report times (UTC, `null` without scans):
 

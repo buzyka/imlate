@@ -88,5 +88,11 @@ type PostReportsAttendanceExportRequest = usecase.PostReportsAttendanceExportReq
 // PostReportsAttendanceResponse is a Swagger-visible alias for the attendance report response.
 type PostReportsAttendanceResponse = usecase.PostReportsAttendanceResponse
 
+// PostReportsERPSyncErrorsRequest is a Swagger-visible alias for the iSAMS sync error report request body.
+type PostReportsERPSyncErrorsRequest = usecase.PostReportsERPSyncErrorsRequest
+
+// PostReportsERPSyncErrorsResponse is a Swagger-visible alias for the iSAMS sync error report response.
+type PostReportsERPSyncErrorsResponse = usecase.PostReportsERPSyncErrorsResponse
+
 // VisitorTracksResponse is a Swagger-visible alias for the tracks of a visitor on one day.
 type VisitorTracksResponse = usecase.VisitorTracksResponse

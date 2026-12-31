@@ -14,13 +14,13 @@ import (
 )
 
 type AdminAPIController struct {
-	AdminAPI       *usecase.AdminAPI               `container:"type"`
-	TrackRepo      provider.VisitorTrackRepository `container:"type"`
-	StudentTracker *tracking.StudentTracker        `container:"type"`
-	ThemeService   *themeview.Service              `container:"type"`
-	Aggregator     *reportaggregator.Aggregator    `container:"type"`
-	FireAlarm      *entity.FireAlarmState          `container:"type"`
-	Logger         *zap.SugaredLogger              `container:"type"`
+	AdminAPI     *usecase.AdminAPI               `container:"type"`
+	TrackRepo    provider.VisitorTrackRepository `container:"type"`
+	ERPSync      *tracking.ERPSync               `container:"type"`
+	ThemeService *themeview.Service              `container:"type"`
+	Aggregator   *reportaggregator.Aggregator    `container:"type"`
+	FireAlarm    *entity.FireAlarmState          `container:"type"`
+	Logger       *zap.SugaredLogger              `container:"type"`
 }
 
 // CurrentUserHandler godoc

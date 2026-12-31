@@ -31,13 +31,20 @@ func (s *Schedule) GetPeriodByName(name string) (*RegistrationPeriod, bool) {
 	return nil, false
 }
 
+// GetPeriodByType returns the earliest period of the type. The result must not
+// depend on the map order: callers look the main period up several times and
+// have to get the same one.
 func (s *Schedule) GetPeriodByType(periodType string) (*RegistrationPeriod, bool) {
+	var first *RegistrationPeriod
 	for _, period := range s.Periods {
-		if period.Type == periodType {
-			return period, true
+		if period.Type != periodType {
+			continue
+		}
+		if first == nil || period.Start.Before(first.Start) || (period.Start.Equal(first.Start) && period.ID < first.ID) {
+			first = period
 		}
 	}
-	return nil, false
+	return first, first != nil
 }
 
 func (s *Schedule) GetPeriodByTime(currentTime time.Time) (*RegistrationPeriod, bool) {

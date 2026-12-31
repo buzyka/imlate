@@ -182,6 +182,11 @@ func (a *AdminAPI) attendanceDays(from, to time.Time) ([]provider.SchoolDay, err
 
 // parseReportRange parses an inclusive date range, puts it in order and limits its length.
 func parseReportRange(fromStr, toStr string) (from, to time.Time, err error) {
+	return parseLimitedRange(fromStr, toStr, maxReportRangeDays)
+}
+
+// parseLimitedRange parses two inclusive days in any order, at most maxDays in total.
+func parseLimitedRange(fromStr, toStr string, maxDays int) (from, to time.Time, err error) {
 	if from, err = time.Parse(time.DateOnly, fromStr); err != nil {
 		return from, to, fmt.Errorf("%w: invalid 'from' date", ErrInvalidRequestFormat)
 	}
@@ -191,8 +196,8 @@ func parseReportRange(fromStr, toStr string) (from, to time.Time, err error) {
 	if to.Before(from) {
 		from, to = to, from
 	}
-	if !to.Before(from.AddDate(0, 0, maxReportRangeDays)) {
-		return from, to, fmt.Errorf("%w: the date range must not exceed %d days", ErrInvalidRequestFormat, maxReportRangeDays)
+	if !to.Before(from.AddDate(0, 0, maxDays)) {
+		return from, to, fmt.Errorf("%w: the date range must not exceed %d days", ErrInvalidRequestFormat, maxDays)
 	}
 	return from, to, nil
 }

@@ -29,7 +29,7 @@ func (c *Client) GetCurrentRegistrationPeriodsForDivision(divisionID int32) (*Re
 	if err != nil {
 		return nil, err
 	}
-	
+
 	query := req.URL.Query()
 	query.Set("divisionId", fmt.Sprintf("%d", divisionID))
 	req.URL.RawQuery = query.Encode()
@@ -41,9 +41,9 @@ func (c *Client) GetCurrentRegistrationPeriodsForDivision(divisionID int32) (*Re
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	
+
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("failed to get registration periods: %s", resp.Status)
+		return nil, newAPIError("failed to get registration periods", req, resp)
 	}
 	var payload RegistrationPeriodsResponse
 	err = json.NewDecoder(resp.Body).Decode(&payload)

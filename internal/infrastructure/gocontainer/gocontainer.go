@@ -99,10 +99,22 @@ func Build(cfg *config.Config) {
 		}
 	})
 
+	container.MustSingleton(container.Global, func() provider.ERPSyncErrorRepository {
+		return &repository.ERPSyncErrorMySQL{
+			Connection: connection,
+		}
+	})
+
 	container.MustSingleton(container.Global, func() *tracking.StudentTracker {
 		tracker := &tracking.StudentTracker{}
 		container.MustFill(container.Global, tracker)
 		return tracker
+	})
+
+	container.MustSingleton(container.Global, func() *tracking.ERPSync {
+		sync := &tracking.ERPSync{}
+		container.MustFill(container.Global, sync)
+		return sync
 	})
 
 	container.MustSingleton(container.Global, func() *themeview.Service {

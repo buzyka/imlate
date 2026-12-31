@@ -97,7 +97,7 @@ TrackerController.FindAndTrackHandler
   |
   +--> VisitorRepository.FindByKey()       -> MySQL
   +--> VisitorTrackRepository.Store()      -> MySQL
-  +--> StudentTracker.Track()              -> iSAMS API (if student)
+  +--> ERPSync.SyncTrack()                 -> iSAMS API (if student), failures go to erp_sync_errors
   |
   v
 JSON Response
@@ -116,7 +116,9 @@ The application uses [golobby/container](https://github.com/golobby/container) f
 - `provider.VisitorTrackRepository` (backed by `repository.VisitorTrack`)
 - `provider.UserRepository` (backed by `repository.UserMySQL`)
 - `erp.Factory` (backed by `isams.ClientFactory`)
+- `provider.ERPSyncErrorRepository` (backed by `repository.ERPSyncErrorMySQL`)
 - `*tracking.StudentTracker`
+- `*tracking.ERPSync`
 - `*adminapi.AdminAPI`
 - `*theme.Service`
 
