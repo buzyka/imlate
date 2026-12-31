@@ -16,7 +16,7 @@ No authentication required.
 | `GET` | `/` | Reader terminal UI (HTML) |
 | `GET` | `/swagger/*any` | Swagger UI |
 | `GET` | `/admin` | Admin SPA |
-| `GET` | `/admin/settings` | Admin SPA settings route |
+| `GET` | `/admin/*` | Pages of the admin SPA (for example `/admin/reports`): every path without its own route returns `index.html`, so a reload or a bookmark works. A missing file under `/admin/assets/` is `404` |
 | `GET` | `/search/:id` | Look up a visitor by key |
 | `GET` | `/firelist/:grade` | Evacuation roster for one class (HTML); `:grade` is a year group number or `staff`. Returns data only while a fire alarm is active, otherwise `403` with a notice — see `/admin-api/fire-alarm` |
 | `POST` | `/login` | Admin JWT authentication |
