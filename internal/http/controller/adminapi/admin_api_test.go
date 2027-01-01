@@ -353,6 +353,79 @@ func TestDeleteUserHandler_Error(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
+func TestUpdateUserHandler_Conflicts(t *testing.T) {
+	t.Run("self deactivate returns 409", func(t *testing.T) {
+		mockRepo, controller := setupTest()
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+
+		userID := uuid.New()
+		c.Set("id", &entity.User{ID: userID, Role: entity.UserRoleAdmin, IsActive: true})
+		c.Params = gin.Params{{Key: "id", Value: userID.String()}}
+		body, _ := json.Marshal(UpdateUserRequest{Name: "A", Surname: "B", Role: entity.UserRoleAdmin, IsActive: false})
+		c.Request = httptest.NewRequest(http.MethodPut, "/admin-api/users/"+userID.String(), bytes.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		mockRepo.On("FindByID", userID).Return(&entity.User{ID: userID, Role: entity.UserRoleAdmin, IsActive: true}, nil)
+
+		controller.UpdateUserHandler()(c)
+
+		assert.Equal(t, http.StatusConflict, w.Code)
+	})
+
+	t.Run("last admin returns 409", func(t *testing.T) {
+		mockRepo, controller := setupTest()
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+
+		actorID, userID := uuid.New(), uuid.New()
+		c.Set("id", &entity.User{ID: actorID, Role: entity.UserRoleAdmin, IsActive: true})
+		c.Params = gin.Params{{Key: "id", Value: userID.String()}}
+		body, _ := json.Marshal(UpdateUserRequest{Name: "A", Surname: "B", Role: entity.UserRoleTerminal, IsActive: true})
+		c.Request = httptest.NewRequest(http.MethodPut, "/admin-api/users/"+userID.String(), bytes.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		mockRepo.On("FindByID", userID).Return(&entity.User{ID: userID, Role: entity.UserRoleAdmin, IsActive: true}, nil)
+		mockRepo.On("Update", mock.AnythingOfType("*entity.User")).Return(usecase.ErrLastAdmin)
+
+		controller.UpdateUserHandler()(c)
+
+		assert.Equal(t, http.StatusConflict, w.Code)
+	})
+}
+
+func TestDeleteUserHandler_Conflicts(t *testing.T) {
+	t.Run("self delete returns 409", func(t *testing.T) {
+		mockRepo, controller := setupTest()
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+
+		userID := uuid.New()
+		c.Set("id", &entity.User{ID: userID, Role: entity.UserRoleAdmin, IsActive: true})
+		c.Params = gin.Params{{Key: "id", Value: userID.String()}}
+		c.Request = httptest.NewRequest(http.MethodDelete, "/admin-api/users/"+userID.String(), nil)
+
+		controller.DeleteUserHandler()(c)
+
+		assert.Equal(t, http.StatusConflict, w.Code)
+		mockRepo.AssertNotCalled(t, "Delete", mock.Anything)
+	})
+
+	t.Run("last admin delete returns 409", func(t *testing.T) {
+		mockRepo, controller := setupTest()
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+
+		actorID, userID := uuid.New(), uuid.New()
+		c.Set("id", &entity.User{ID: actorID, Role: entity.UserRoleAdmin, IsActive: true})
+		c.Params = gin.Params{{Key: "id", Value: userID.String()}}
+		c.Request = httptest.NewRequest(http.MethodDelete, "/admin-api/users/"+userID.String(), nil)
+		mockRepo.On("Delete", userID).Return(usecase.ErrLastAdmin)
+
+		controller.DeleteUserHandler()(c)
+
+		assert.Equal(t, http.StatusConflict, w.Code)
+	})
+}
+
 func TestUpdatePasswordHandler_Success(t *testing.T) {
 	mockRepo, controller := setupTest()
 	w := httptest.NewRecorder()

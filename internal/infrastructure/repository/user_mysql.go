@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/buzyka/imlate/internal/domain/entity"
+	"github.com/buzyka/imlate/internal/domain/provider"
 	"github.com/google/uuid"
 )
 
@@ -77,13 +78,69 @@ func (r *UserMySQL) Create(user *entity.User) error {
 	return nil
 }
 
+func (r *UserMySQL) checkLastActiveAdmin(tx *sql.Tx, targetID uuid.UUID, removingAdminAccess bool) error {
+	rows, err := tx.Query(
+		"SELECT id, role, is_active FROM users WHERE (id = ? OR (role = ? AND is_active = 1)) AND deleted_at IS NULL ORDER BY id FOR UPDATE",
+		targetID.String(),
+		string(entity.UserRoleAdmin),
+	)
+	if err != nil {
+		return fmt.Errorf("failed to lock users: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	foundTarget := false
+	targetWasActiveAdmin := false
+	otherActiveAdmins := 0
+
+	for rows.Next() {
+		var idStr, role string
+		var isActive bool
+		if err := rows.Scan(&idStr, &role, &isActive); err != nil {
+			return fmt.Errorf("failed to scan locked user: %w", err)
+		}
+		if idStr == targetID.String() {
+			foundTarget = true
+			if entity.UserRole(role) == entity.UserRoleAdmin && isActive {
+				targetWasActiveAdmin = true
+			}
+			continue
+		}
+		if entity.UserRole(role) == entity.UserRoleAdmin && isActive {
+			otherActiveAdmins++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("rows iteration error: %w", err)
+	}
+	if !foundTarget {
+		return fmt.Errorf("user not found or already deleted")
+	}
+	if removingAdminAccess && targetWasActiveAdmin && otherActiveAdmins == 0 {
+		return provider.ErrLastAdmin
+	}
+	return nil
+}
+
 func (r *UserMySQL) Update(user *entity.User) error {
 	var createdByStr *string
 	if user.CreatedBy != nil {
 		s := user.CreatedBy.String()
 		createdByStr = &s
 	}
-	result, err := r.Connection.Exec(
+
+	tx, err := r.Connection.Begin()
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	removingAdminAccess := user.Role != entity.UserRoleAdmin || !user.IsActive
+	if err := r.checkLastActiveAdmin(tx, user.ID, removingAdminAccess); err != nil {
+		return err
+	}
+
+	result, err := tx.Exec(
 		"UPDATE users SET username = ?, password = ?, name = ?, surname = ?, role = ?, is_active = ?, created_by = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
 		user.UserName,
 		user.Password,
@@ -105,11 +162,24 @@ func (r *UserMySQL) Update(user *entity.User) error {
 	if rowsAffected == 0 {
 		return fmt.Errorf("user not found or already deleted")
 	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
 	return nil
 }
 
 func (r *UserMySQL) Delete(id uuid.UUID) error {
-	result, err := r.Connection.Exec(
+	tx, err := r.Connection.Begin()
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := r.checkLastActiveAdmin(tx, id, true); err != nil {
+		return err
+	}
+
+	result, err := tx.Exec(
 		"UPDATE users SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
 		time.Now(),
 		id.String(),
@@ -123,6 +193,9 @@ func (r *UserMySQL) Delete(id uuid.UUID) error {
 	}
 	if rowsAffected == 0 {
 		return fmt.Errorf("user not found or already deleted")
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil
 }

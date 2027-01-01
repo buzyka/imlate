@@ -1,6 +1,7 @@
 package adminapi
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/buzyka/imlate/internal/domain/entity"
@@ -10,8 +11,18 @@ import (
 	themeview "github.com/buzyka/imlate/internal/usecase/theme"
 	"github.com/buzyka/imlate/internal/usecase/tracking"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
+
+func currentActorID(c *gin.Context) uuid.UUID {
+	if data, exists := c.Get("id"); exists {
+		if admin, ok := data.(*entity.User); ok && admin != nil {
+			return admin.ID
+		}
+	}
+	return uuid.Nil
+}
 
 type AdminAPIController struct {
 	AdminAPI       *usecase.AdminAPI               `container:"type"`
@@ -146,6 +157,7 @@ type UpdateUserRequest struct {
 // @Param        request  body      UpdateUserRequest  true  "Update user request"
 // @Success      200      {object}  entity.User
 // @Failure      400      {object}  ErrorResponse
+// @Failure      409      {object}  ErrorResponse
 // @Security     ApiKeyAuth
 // @Router       /admin-api/users/{id} [put]
 func (ac *AdminAPIController) UpdateUserHandler() gin.HandlerFunc {
@@ -161,8 +173,12 @@ func (ac *AdminAPIController) UpdateUserHandler() gin.HandlerFunc {
 			return
 		}
 
-		user, err := ac.AdminAPI.UpdateUser(id, req.Name, req.Surname, req.Role, req.IsActive)
+		user, err := ac.AdminAPI.UpdateUser(currentActorID(c), id, req.Name, req.Surname, req.Role, req.IsActive)
 		if err != nil {
+			if errors.Is(err, usecase.ErrSelfProtected) || errors.Is(err, usecase.ErrLastAdmin) {
+				c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+				return
+			}
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
@@ -217,6 +233,7 @@ func (ac *AdminAPIController) UpdatePasswordHandler() gin.HandlerFunc {
 // @Param        id   path      string  true  "User UUID"
 // @Success      200  {object}  MessageResponse
 // @Failure      400  {object}  ErrorResponse
+// @Failure      409  {object}  ErrorResponse
 // @Failure      500  {object}  ErrorResponse
 // @Security     ApiKeyAuth
 // @Router       /admin-api/users/{id} [delete]
@@ -227,7 +244,11 @@ func (ac *AdminAPIController) DeleteUserHandler() gin.HandlerFunc {
 			return
 		}
 
-		if err := ac.AdminAPI.DeleteUser(id); err != nil {
+		if err := ac.AdminAPI.DeleteUser(currentActorID(c), id); err != nil {
+			if errors.Is(err, usecase.ErrSelfProtected) || errors.Is(err, usecase.ErrLastAdmin) {
+				c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+				return
+			}
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}

@@ -154,7 +154,7 @@ func TestUpdateUser_Success(t *testing.T) {
 	mockRepo.On("FindByID", userID).Return(existing, nil)
 	mockRepo.On("Update", mock.AnythingOfType("*entity.User")).Return(nil)
 
-	user, err := api.UpdateUser(userID, "New", "Name", entity.UserRoleAdmin, true)
+	user, err := api.UpdateUser(uuid.New(), userID, "New", "Name", entity.UserRoleAdmin, true)
 
 	assert.NoError(t, err)
 	assert.Equal(t, "New", user.Name)
@@ -188,7 +188,7 @@ func TestUpdateUser_AccessChangeRevokesSessions(t *testing.T) {
 			mockRepo.On("Update", mock.AnythingOfType("*entity.User")).Return(nil)
 			refreshRepo.On("DeleteByUserID", userID).Return(nil)
 
-			user, err := api.UpdateUser(userID, "New", "Name", tc.role, tc.isActive)
+			user, err := api.UpdateUser(uuid.New(), userID, "New", "Name", tc.role, tc.isActive)
 
 			assert.NoError(t, err)
 			assert.Equal(t, tc.role, user.Role)
@@ -209,7 +209,7 @@ func TestUpdateUser_ReactivationKeepsSessions(t *testing.T) {
 	mockRepo.On("FindByID", userID).Return(existing, nil)
 	mockRepo.On("Update", mock.AnythingOfType("*entity.User")).Return(nil)
 
-	_, err := api.UpdateUser(userID, "A", "B", entity.UserRoleAdmin, true)
+	_, err := api.UpdateUser(uuid.New(), userID, "A", "B", entity.UserRoleAdmin, true)
 
 	assert.NoError(t, err)
 	refreshRepo.AssertNotCalled(t, "DeleteByUserID", mock.Anything)
@@ -224,7 +224,7 @@ func TestUpdateUser_UpdateError(t *testing.T) {
 	mockRepo.On("FindByID", userID).Return(&entity.User{ID: userID, Role: entity.UserRoleAdmin, IsActive: true}, nil)
 	mockRepo.On("Update", mock.AnythingOfType("*entity.User")).Return(errors.New("db error"))
 
-	user, err := api.UpdateUser(userID, "A", "B", entity.UserRoleAdmin, false)
+	user, err := api.UpdateUser(uuid.New(), userID, "A", "B", entity.UserRoleAdmin, false)
 
 	assert.Nil(t, user)
 	assert.ErrorContains(t, err, "failed to update user")
@@ -241,7 +241,7 @@ func TestUpdateUser_RevokeSessionsError(t *testing.T) {
 	mockRepo.On("Update", mock.AnythingOfType("*entity.User")).Return(nil)
 	refreshRepo.On("DeleteByUserID", userID).Return(errors.New("db error"))
 
-	user, err := api.UpdateUser(userID, "A", "B", entity.UserRoleAdmin, false)
+	user, err := api.UpdateUser(uuid.New(), userID, "A", "B", entity.UserRoleAdmin, false)
 
 	assert.Nil(t, user)
 	assert.EqualError(t, err, "failed to revoke sessions: db error")
@@ -254,7 +254,7 @@ func TestUpdateUser_NotFound(t *testing.T) {
 	userID := uuid.New()
 	mockRepo.On("FindByID", userID).Return(nil, errors.New("not found"))
 
-	user, err := api.UpdateUser(userID, "A", "B", entity.UserRoleAdmin, true)
+	user, err := api.UpdateUser(uuid.New(), userID, "A", "B", entity.UserRoleAdmin, true)
 
 	assert.Error(t, err)
 	assert.Nil(t, user)
@@ -270,7 +270,7 @@ func TestDeleteUser_Success(t *testing.T) {
 	mockRepo.On("Delete", userID).Return(nil)
 	refreshRepo.On("DeleteByUserID", userID).Return(nil)
 
-	err := api.DeleteUser(userID)
+	err := api.DeleteUser(uuid.New(), userID)
 
 	assert.NoError(t, err)
 	mockRepo.AssertExpectations(t)
@@ -286,7 +286,7 @@ func TestDeleteUser_RevokeSessionsError(t *testing.T) {
 	mockRepo.On("Delete", userID).Return(nil)
 	refreshRepo.On("DeleteByUserID", userID).Return(errors.New("db error"))
 
-	err := api.DeleteUser(userID)
+	err := api.DeleteUser(uuid.New(), userID)
 
 	assert.EqualError(t, err, "failed to revoke sessions: db error")
 }
@@ -298,10 +298,88 @@ func TestDeleteUser_Error(t *testing.T) {
 	userID := uuid.New()
 	mockRepo.On("Delete", userID).Return(errors.New("db error"))
 
-	err := api.DeleteUser(userID)
+	err := api.DeleteUser(uuid.New(), userID)
 
 	assert.Error(t, err)
 	mockRepo.AssertExpectations(t)
+}
+
+func TestUpdateUser_SelfProtection(t *testing.T) {
+	userID := uuid.New()
+
+	t.Run("allows editing own name", func(t *testing.T) {
+		mockRepo := new(providertest.UserRepositoryMock)
+		refreshRepo := new(providertest.RefreshTokenRepositoryMock)
+		api := &AdminAPI{UserRepo: mockRepo, RefreshTokenRepo: refreshRepo}
+
+		existing := &entity.User{ID: userID, Role: entity.UserRoleAdmin, IsActive: true}
+		mockRepo.On("FindByID", userID).Return(existing, nil)
+		mockRepo.On("Update", mock.AnythingOfType("*entity.User")).Return(nil)
+
+		user, err := api.UpdateUser(userID, userID, "Renamed", "Admin", entity.UserRoleAdmin, true)
+		assert.NoError(t, err)
+		assert.Equal(t, "Renamed", user.Name)
+		refreshRepo.AssertNotCalled(t, "DeleteByUserID", mock.Anything)
+	})
+
+	for _, tc := range []struct {
+		name     string
+		role     entity.UserRole
+		isActive bool
+	}{
+		{name: "rejects self-deactivate", role: entity.UserRoleAdmin, isActive: false},
+		{name: "rejects self-demote", role: entity.UserRoleTerminal, isActive: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mockRepo := new(providertest.UserRepositoryMock)
+			api := &AdminAPI{UserRepo: mockRepo}
+			existing := &entity.User{ID: userID, Role: entity.UserRoleAdmin, IsActive: true}
+			mockRepo.On("FindByID", userID).Return(existing, nil)
+
+			user, err := api.UpdateUser(userID, userID, "A", "B", tc.role, tc.isActive)
+			assert.Nil(t, user)
+			assert.ErrorIs(t, err, ErrSelfProtected)
+			mockRepo.AssertNotCalled(t, "Update", mock.Anything)
+		})
+	}
+}
+
+func TestDeleteUser_SelfAndLastAdmin(t *testing.T) {
+	t.Run("rejects self-delete", func(t *testing.T) {
+		mockRepo := new(providertest.UserRepositoryMock)
+		api := &AdminAPI{UserRepo: mockRepo}
+		userID := uuid.New()
+
+		err := api.DeleteUser(userID, userID)
+		assert.ErrorIs(t, err, ErrSelfProtected)
+		mockRepo.AssertNotCalled(t, "Delete", mock.Anything)
+	})
+
+	t.Run("propagates ErrLastAdmin", func(t *testing.T) {
+		mockRepo := new(providertest.UserRepositoryMock)
+		refreshRepo := new(providertest.RefreshTokenRepositoryMock)
+		api := &AdminAPI{UserRepo: mockRepo, RefreshTokenRepo: refreshRepo}
+		userID := uuid.New()
+		mockRepo.On("Delete", userID).Return(ErrLastAdmin)
+
+		err := api.DeleteUser(uuid.New(), userID)
+		assert.ErrorIs(t, err, ErrLastAdmin)
+		refreshRepo.AssertNotCalled(t, "DeleteByUserID", mock.Anything)
+	})
+}
+
+func TestUpdateUser_PropagatesErrLastAdmin(t *testing.T) {
+	mockRepo := new(providertest.UserRepositoryMock)
+	refreshRepo := new(providertest.RefreshTokenRepositoryMock)
+	api := &AdminAPI{UserRepo: mockRepo, RefreshTokenRepo: refreshRepo}
+	userID := uuid.New()
+	mockRepo.On("FindByID", userID).Return(&entity.User{ID: userID, Role: entity.UserRoleAdmin, IsActive: true}, nil)
+	mockRepo.On("Update", mock.AnythingOfType("*entity.User")).Return(ErrLastAdmin)
+
+	user, err := api.UpdateUser(uuid.New(), userID, "A", "B", entity.UserRoleAdmin, false)
+	assert.Nil(t, user)
+	assert.ErrorIs(t, err, ErrLastAdmin)
+	refreshRepo.AssertNotCalled(t, "DeleteByUserID", mock.Anything)
 }
 
 func TestUpdatePassword_Success(t *testing.T) {
