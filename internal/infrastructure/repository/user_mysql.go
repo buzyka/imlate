@@ -6,15 +6,77 @@ import (
 	"time"
 
 	"github.com/buzyka/imlate/internal/domain/entity"
+	"github.com/buzyka/imlate/internal/domain/provider"
 	"github.com/google/uuid"
 )
 
 type UserMySQL struct {
 	Connection *sql.DB `container:"type"`
+	// tx is set only for the repository given to the callback of WithAdminsLocked.
+	tx *sql.Tx
+}
+
+type userQuerier interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+func (r *UserMySQL) db() userQuerier {
+	if r.tx != nil {
+		return r.tx
+	}
+	return r.Connection
+}
+
+func (r *UserMySQL) WithAdminsLocked(fn func(users provider.UserRepository, activeAdmins []uuid.UUID) error) error {
+	tx, err := r.Connection.Begin()
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	// Does nothing after a successful commit.
+	defer func() { _ = tx.Rollback() }()
+
+	activeAdmins, err := lockActiveAdmins(tx)
+	if err != nil {
+		return err
+	}
+	if err := fn(&UserMySQL{Connection: r.Connection, tx: tx}, activeAdmins); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+	return nil
+}
+
+func lockActiveAdmins(tx *sql.Tx) ([]uuid.UUID, error) {
+	// The fixed order keeps concurrent transactions from deadlocking.
+	rows, err := tx.Query(
+		"SELECT id FROM users WHERE role = ? AND is_active = 1 AND deleted_at IS NULL ORDER BY id FOR UPDATE",
+		string(entity.UserRoleAdmin),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to lock active admins: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var ids []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("failed to scan admin id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read active admins: %w", err)
+	}
+	return ids, nil
 }
 
 func (r *UserMySQL) FindByID(id uuid.UUID) (*entity.User, error) {
-	row := r.Connection.QueryRow(
+	row := r.db().QueryRow(
 		"SELECT id, username, password, name, surname, role, is_active, created_by, created_at, updated_at, deleted_at FROM users WHERE id = ? AND deleted_at IS NULL",
 		id.String(),
 	)
@@ -22,7 +84,7 @@ func (r *UserMySQL) FindByID(id uuid.UUID) (*entity.User, error) {
 }
 
 func (r *UserMySQL) FindByUsername(username string) (*entity.User, error) {
-	row := r.Connection.QueryRow(
+	row := r.db().QueryRow(
 		"SELECT id, username, password, name, surname, role, is_active, created_by, created_at, updated_at, deleted_at FROM users WHERE username = ? AND deleted_at IS NULL",
 		username,
 	)
@@ -30,7 +92,7 @@ func (r *UserMySQL) FindByUsername(username string) (*entity.User, error) {
 }
 
 func (r *UserMySQL) FindAll() ([]*entity.User, error) {
-	rows, err := r.Connection.Query(
+	rows, err := r.db().Query(
 		"SELECT id, username, password, name, surname, role, is_active, created_by, created_at, updated_at, deleted_at FROM users WHERE deleted_at IS NULL ORDER BY created_at ASC",
 	)
 	if err != nil {
@@ -58,7 +120,7 @@ func (r *UserMySQL) Create(user *entity.User) error {
 		s := user.CreatedBy.String()
 		createdByStr = &s
 	}
-	_, err := r.Connection.Exec(
+	_, err := r.db().Exec(
 		"INSERT INTO users (id, username, password, name, surname, role, is_active, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		user.ID.String(),
 		user.UserName,
@@ -83,7 +145,7 @@ func (r *UserMySQL) Update(user *entity.User) error {
 		s := user.CreatedBy.String()
 		createdByStr = &s
 	}
-	result, err := r.Connection.Exec(
+	result, err := r.db().Exec(
 		"UPDATE users SET username = ?, password = ?, name = ?, surname = ?, role = ?, is_active = ?, created_by = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
 		user.UserName,
 		user.Password,
@@ -109,7 +171,7 @@ func (r *UserMySQL) Update(user *entity.User) error {
 }
 
 func (r *UserMySQL) Delete(id uuid.UUID) error {
-	result, err := r.Connection.Exec(
+	result, err := r.db().Exec(
 		"UPDATE users SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
 		time.Now(),
 		id.String(),

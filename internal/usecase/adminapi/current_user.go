@@ -67,23 +67,36 @@ func (a *AdminAPI) CreateUser(username, password, name, surname string, role ent
 	return user, nil
 }
 
-func (a *AdminAPI) UpdateUser(id uuid.UUID, name, surname string, role entity.UserRole, isActive bool) (*entity.User, error) {
-	user, err := a.UserRepo.FindByID(id)
+// UpdateUser changes the user on behalf of the actor, the admin who is logged in.
+func (a *AdminAPI) UpdateUser(actorID, id uuid.UUID, name, surname string, role entity.UserRole, isActive bool) (*entity.User, error) {
+	var user *entity.User
+	var accessChanged bool
+	err := a.UserRepo.WithAdminsLocked(func(users provider.UserRepository, activeAdmins []uuid.UUID) error {
+		var err error
+		user, err = users.FindByID(id)
+		if err != nil {
+			return fmt.Errorf("user not found: %w", err)
+		}
+		if err := checkUserUpdate(actorID, user, role, isActive, activeAdmins); err != nil {
+			return err
+		}
+
+		// A session must not outlive the access it was issued for.
+		accessChanged = user.Role != role || (user.IsActive && !isActive)
+
+		user.Name = name
+		user.Surname = surname
+		user.Role = role
+		user.IsActive = isActive
+		user.UpdatedAt = time.Now()
+
+		if err := users.Update(user); err != nil {
+			return fmt.Errorf("failed to update user: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("user not found: %w", err)
-	}
-
-	// A session must not outlive the access it was issued for.
-	accessChanged := user.Role != role || (user.IsActive && !isActive)
-
-	user.Name = name
-	user.Surname = surname
-	user.Role = role
-	user.IsActive = isActive
-	user.UpdatedAt = time.Now()
-
-	if err := a.UserRepo.Update(user); err != nil {
-		return nil, fmt.Errorf("failed to update user: %w", err)
+		return nil, err
 	}
 
 	if accessChanged {
@@ -96,27 +109,48 @@ func (a *AdminAPI) UpdateUser(id uuid.UUID, name, surname string, role entity.Us
 }
 
 func (a *AdminAPI) UpdatePassword(id uuid.UUID, password string) error {
-	user, err := a.UserRepo.FindByID(id)
-	if err != nil {
-		return fmt.Errorf("user not found: %w", err)
-	}
-
-	if err := user.SetPassword(password); err != nil {
+	// Hashing is slow on purpose, so it is done before the rows are locked.
+	var hashed entity.User
+	if err := hashed.SetPassword(password); err != nil {
 		return fmt.Errorf("failed to set password: %w", err)
 	}
 
-	user.UpdatedAt = time.Now()
+	// Update writes the whole row. Under the lock it cannot bring back a role or
+	// state that another admin is changing right now.
+	err := a.UserRepo.WithAdminsLocked(func(users provider.UserRepository, _ []uuid.UUID) error {
+		user, err := users.FindByID(id)
+		if err != nil {
+			return fmt.Errorf("user not found: %w", err)
+		}
 
-	if err := a.UserRepo.Update(user); err != nil {
-		return fmt.Errorf("failed to update password: %w", err)
+		user.Password = hashed.Password
+		user.UpdatedAt = time.Now()
+
+		if err := users.Update(user); err != nil {
+			return fmt.Errorf("failed to update password: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 
-	return a.revokeSessions(user.ID)
+	return a.revokeSessions(id)
 }
 
-func (a *AdminAPI) DeleteUser(id uuid.UUID) error {
-	if err := a.UserRepo.Delete(id); err != nil {
-		return fmt.Errorf("failed to delete user: %w", err)
+// DeleteUser deletes the user on behalf of the actor, the admin who is logged in.
+func (a *AdminAPI) DeleteUser(actorID, id uuid.UUID) error {
+	err := a.UserRepo.WithAdminsLocked(func(users provider.UserRepository, activeAdmins []uuid.UUID) error {
+		if err := checkUserDelete(actorID, id, activeAdmins); err != nil {
+			return err
+		}
+		if err := users.Delete(id); err != nil {
+			return fmt.Errorf("failed to delete user: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	// Users are soft-deleted, so the FK cascade on refresh tokens does not fire.
 	return a.revokeSessions(id)

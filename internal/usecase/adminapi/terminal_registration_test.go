@@ -162,6 +162,8 @@ func TestRegisterTerminal_ForceUpdate_Success(t *testing.T) {
 
 	mockRepo.On("FindByUsername", "admin").Return(admin, nil)
 	mockRepo.On("FindByUsername", "terminal-1").Return(existingTerminal, nil)
+	mockRepo.On("WithAdminsLocked").Return([]uuid.UUID{uuid.New()}, nil)
+	mockRepo.On("FindByID", mock.Anything).Return(existingTerminal, nil)
 	mockRepo.On("Update", mock.AnythingOfType("*entity.User")).Return(nil)
 	refreshRepo.On("DeleteByUserID", existingTerminal.ID).Return(nil)
 
@@ -235,6 +237,8 @@ func TestRegisterTerminal_UpdateError(t *testing.T) {
 
 	mockRepo.On("FindByUsername", "admin").Return(admin, nil)
 	mockRepo.On("FindByUsername", "terminal-1").Return(existingTerminal, nil)
+	mockRepo.On("WithAdminsLocked").Return([]uuid.UUID{uuid.New()}, nil)
+	mockRepo.On("FindByID", mock.Anything).Return(existingTerminal, nil)
 	mockRepo.On("Update", mock.AnythingOfType("*entity.User")).Return(errors.New("db error"))
 
 	result, err := api.RegisterTerminal("admin", "admin-password", "terminal-1", true)
@@ -255,6 +259,8 @@ func TestRegisterTerminal_ForceUpdate_RevokeSessionsError(t *testing.T) {
 
 	mockRepo.On("FindByUsername", "admin").Return(admin, nil)
 	mockRepo.On("FindByUsername", "terminal-1").Return(existingTerminal, nil)
+	mockRepo.On("WithAdminsLocked").Return([]uuid.UUID{uuid.New()}, nil)
+	mockRepo.On("FindByID", mock.Anything).Return(existingTerminal, nil)
 	mockRepo.On("Update", mock.AnythingOfType("*entity.User")).Return(nil)
 	refreshRepo.On("DeleteByUserID", existingTerminal.ID).Return(errors.New("db error"))
 
@@ -291,4 +297,39 @@ func TestGenerateSecurePassword(t *testing.T) {
 
 	assert.NotEqual(t, pwd1, pwd2)
 	assert.True(t, len(pwd1) >= 32)
+}
+
+func TestUpdateTerminal_ReadsAgainUnderLock(t *testing.T) {
+	id, adminID := uuid.New(), uuid.New()
+	for name, tc := range map[string]struct {
+		user    *entity.User
+		findErr error
+		want    string
+	}{
+		"deactivated meanwhile stays so": {user: &entity.User{ID: id, Role: entity.UserRoleTerminal}},
+		"promoted meanwhile":             {user: &entity.User{ID: id, Role: entity.UserRoleAdmin, IsActive: true}, want: "the user is not a terminal anymore"},
+		"deleted meanwhile":              {user: &entity.User{}, want: "the user is not a terminal anymore"},
+		"read error":                     {findErr: errors.New("db error"), want: "failed to read terminal: db error"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tx := new(providertest.UserRepositoryMock)
+			users := &providertest.UserRepositoryMock{Tx: tx}
+			users.On("WithAdminsLocked").Return([]uuid.UUID{adminID}, nil)
+			tx.On("FindByID", id).Return(tc.user, tc.findErr)
+			if tc.want == "" {
+				tx.On("Update", mock.MatchedBy(func(u *entity.User) bool {
+					return !u.IsActive && u.Password == "hash" && *u.CreatedBy == adminID
+				})).Return(nil).Once()
+			}
+
+			err := (&AdminAPI{UserRepo: users}).updateTerminal(id, "hash", adminID)
+
+			if tc.want == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.want)
+			}
+			tx.AssertExpectations(t)
+		})
+	}
 }

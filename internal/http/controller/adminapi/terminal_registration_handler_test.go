@@ -197,6 +197,8 @@ func TestRegisterTerminalHandler_ForceUpdateSuccess(t *testing.T) {
 
 	repo.On("FindByUsername", "admin").Return(admin, nil)
 	repo.On("FindByUsername", "term-1").Return(existingTerminal, nil)
+	repo.On("WithAdminsLocked").Return([]uuid.UUID{uuid.New()}, nil)
+	repo.On("FindByID", mock.Anything).Return(existingTerminal, nil)
 	repo.On("Update", mock.AnythingOfType("*entity.User")).Return(nil)
 
 	engine, rec := setupRegHandler(repo)

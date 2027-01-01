@@ -8,6 +8,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/buzyka/imlate/internal/domain/entity"
+	"github.com/buzyka/imlate/internal/domain/provider"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 )
@@ -713,4 +714,104 @@ func TestUserMySQL_FindAll_RowScanError(t *testing.T) {
 	assert.Nil(t, users)
 	assert.Contains(t, err.Error(), "failed to scan user row")
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// ==================== WithAdminsLocked ====================
+
+const lockAdminsQuery = `SELECT id FROM users WHERE role = \? AND is_active = 1 AND deleted_at IS NULL ORDER BY id FOR UPDATE`
+
+func TestUserMySQL_WithAdminsLocked_Commits(t *testing.T) {
+	repo, mock, db := newUserRepo(t)
+	defer func() { _ = db.Close() }()
+	first, second := uuid.New(), uuid.New()
+	// The mock checks only the order, so the use of the transaction is asserted below.
+	mock.ExpectBegin()
+	mock.ExpectQuery(lockAdminsQuery).WithArgs("admin").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(first.String()).AddRow(second.String()))
+	mock.ExpectQuery("SELECT .+ FROM users WHERE id = ").WithArgs(second.String()).
+		WillReturnRows(sqlmock.NewRows(userColumns).AddRow(second.String(), "b", "h", "B", "B", "admin", true, nil, nil, nil, nil))
+	mock.ExpectExec("UPDATE users SET deleted_at").WithArgs(sqlmock.AnyArg(), second.String()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	err := repo.WithAdminsLocked(func(users provider.UserRepository, activeAdmins []uuid.UUID) error {
+		assert.Equal(t, []uuid.UUID{first, second}, activeAdmins)
+		assert.IsType(t, &sql.Tx{}, users.(*UserMySQL).db())
+		user, err := users.FindByID(second)
+		assert.NoError(t, err)
+		return users.Delete(user.ID)
+	})
+
+	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestUserMySQL_WithAdminsLocked_Errors(t *testing.T) {
+	failed := errors.New("failed")
+	idRows := func() *sqlmock.Rows { return sqlmock.NewRows([]string{"id"}) }
+	for name, tc := range map[string]struct {
+		expect func(mock sqlmock.Sqlmock)
+		fnErr  error
+		want   string
+	}{
+		"begin": {
+			expect: func(mock sqlmock.Sqlmock) { mock.ExpectBegin().WillReturnError(failed) },
+			want:   "failed to begin transaction: failed",
+		},
+		"lock": {
+			expect: func(mock sqlmock.Sqlmock) {
+				mock.ExpectBegin()
+				mock.ExpectQuery(lockAdminsQuery).WillReturnError(failed)
+				mock.ExpectRollback()
+			},
+			want: "failed to lock active admins: failed",
+		},
+		"bad id": {
+			expect: func(mock sqlmock.Sqlmock) {
+				mock.ExpectBegin()
+				mock.ExpectQuery(lockAdminsQuery).WillReturnRows(idRows().AddRow("bad"))
+				mock.ExpectRollback()
+			},
+			want: "failed to scan admin id",
+		},
+		"rows": {
+			expect: func(mock sqlmock.Sqlmock) {
+				mock.ExpectBegin()
+				mock.ExpectQuery(lockAdminsQuery).WillReturnRows(idRows().AddRow(uuid.NewString()).RowError(0, failed))
+				mock.ExpectRollback()
+			},
+			want: "failed to read active admins: failed",
+		},
+		"callback": {
+			expect: func(mock sqlmock.Sqlmock) {
+				mock.ExpectBegin()
+				mock.ExpectQuery(lockAdminsQuery).WillReturnRows(idRows())
+				mock.ExpectRollback()
+			},
+			fnErr: errors.New("conflict"),
+			want:  "conflict",
+		},
+		"commit": {
+			expect: func(mock sqlmock.Sqlmock) {
+				mock.ExpectBegin()
+				mock.ExpectQuery(lockAdminsQuery).WillReturnRows(idRows())
+				mock.ExpectCommit().WillReturnError(failed)
+			},
+			want: "failed to commit transaction: failed",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, mock, db := newUserRepo(t)
+			defer func() { _ = db.Close() }()
+			tc.expect(mock)
+
+			err := repo.WithAdminsLocked(func(provider.UserRepository, []uuid.UUID) error { return tc.fnErr })
+
+			assert.ErrorContains(t, err, tc.want)
+			if tc.fnErr != nil {
+				assert.Equal(t, tc.fnErr, err)
+			}
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
 }

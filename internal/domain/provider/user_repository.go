@@ -12,4 +12,9 @@ type UserRepository interface {
 	Create(user *entity.User) error
 	Update(user *entity.User) error
 	Delete(id uuid.UUID) error
+	// WithAdminsLocked runs fn in a transaction that holds the rows of all active
+	// admins, so the changes made this way happen one after another. fn gets a
+	// repository bound to the transaction and the IDs of those admins. An error
+	// of fn undoes the changes and is returned as it is.
+	WithAdminsLocked(fn func(users UserRepository, activeAdmins []uuid.UUID) error) error
 }
