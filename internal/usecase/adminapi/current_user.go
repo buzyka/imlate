@@ -1,6 +1,7 @@
 package adminapi
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -9,6 +10,12 @@ import (
 	"github.com/buzyka/imlate/internal/domain/provider"
 	"github.com/google/uuid"
 )
+
+// ErrSelfProtected is returned when an admin tries to delete, deactivate, or change the role of their own account.
+var ErrSelfProtected = errors.New("cannot delete, deactivate, or change the role of your own account")
+
+// ErrLastAdmin is returned when a mutation would leave no active admin user.
+var ErrLastAdmin = provider.ErrLastAdmin
 
 type AdminAPI struct {
 	UserRepo             provider.UserRepository             `container:"type"`
@@ -63,7 +70,7 @@ func (a *AdminAPI) CreateUser(username, password, name, surname string, role ent
 	return user, nil
 }
 
-func (a *AdminAPI) UpdateUser(id uuid.UUID, name, surname string, role entity.UserRole, isActive bool) (*entity.User, error) {
+func (a *AdminAPI) UpdateUser(actorID, id uuid.UUID, name, surname string, role entity.UserRole, isActive bool) (*entity.User, error) {
 	user, err := a.UserRepo.FindByID(id)
 	if err != nil {
 		return nil, fmt.Errorf("user not found: %w", err)
@@ -71,6 +78,9 @@ func (a *AdminAPI) UpdateUser(id uuid.UUID, name, surname string, role entity.Us
 
 	// A session must not outlive the access it was issued for.
 	accessChanged := user.Role != role || (user.IsActive && !isActive)
+	if actorID != uuid.Nil && id == actorID && (user.Role != role || !isActive) {
+		return nil, ErrSelfProtected
+	}
 
 	user.Name = name
 	user.Surname = surname
@@ -79,6 +89,9 @@ func (a *AdminAPI) UpdateUser(id uuid.UUID, name, surname string, role entity.Us
 	user.UpdatedAt = time.Now()
 
 	if err := a.UserRepo.Update(user); err != nil {
+		if errors.Is(err, ErrLastAdmin) {
+			return nil, ErrLastAdmin
+		}
 		return nil, fmt.Errorf("failed to update user: %w", err)
 	}
 
@@ -110,8 +123,14 @@ func (a *AdminAPI) UpdatePassword(id uuid.UUID, password string) error {
 	return a.revokeSessions(user.ID)
 }
 
-func (a *AdminAPI) DeleteUser(id uuid.UUID) error {
+func (a *AdminAPI) DeleteUser(actorID, id uuid.UUID) error {
+	if actorID != uuid.Nil && id == actorID {
+		return ErrSelfProtected
+	}
 	if err := a.UserRepo.Delete(id); err != nil {
+		if errors.Is(err, ErrLastAdmin) {
+			return ErrLastAdmin
+		}
 		return fmt.Errorf("failed to delete user: %w", err)
 	}
 	// Users are soft-deleted, so the FK cascade on refresh tokens does not fire.

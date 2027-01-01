@@ -8,6 +8,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/buzyka/imlate/internal/domain/entity"
+	"github.com/buzyka/imlate/internal/domain/provider"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 )
@@ -400,9 +401,14 @@ func TestUserMySQL_Update_Success(t *testing.T) {
 		UpdatedAt: now,
 	}
 
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT id, role, is_active FROM users").
+		WithArgs(uid.String(), "admin").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "role", "is_active"}).AddRow(uid.String(), "admin", true))
 	mock.ExpectExec("UPDATE users SET").
 		WithArgs("updated", "$2a$10$newhash", "Updated", "User", "admin", true, nil, now, uid.String()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
 
 	// Execute
 	err := repo.Update(user)
@@ -430,9 +436,11 @@ func TestUserMySQL_Update_NotFound(t *testing.T) {
 		UpdatedAt: now,
 	}
 
-	mock.ExpectExec("UPDATE users SET").
-		WithArgs("ghost", "$2a$10$hash", "Ghost", "User", "terminal", true, nil, now, uid.String()).
-		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT id, role, is_active FROM users").
+		WithArgs(uid.String(), "admin").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "role", "is_active"}))
+	mock.ExpectRollback()
 
 	// Execute
 	err := repo.Update(user)
@@ -461,9 +469,14 @@ func TestUserMySQL_Update_DBError(t *testing.T) {
 		UpdatedAt: now,
 	}
 
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT id, role, is_active FROM users").
+		WithArgs(uid.String(), "admin").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "role", "is_active"}).AddRow(uid.String(), "admin", true))
 	mock.ExpectExec("UPDATE users SET").
 		WithArgs("admin", "$2a$10$hash", "Admin", "User", "admin", true, nil, now, uid.String()).
 		WillReturnError(errors.New("connection lost"))
+	mock.ExpectRollback()
 
 	// Execute
 	err := repo.Update(user)
@@ -492,9 +505,14 @@ func TestUserMySQL_Update_RowsAffectedError(t *testing.T) {
 		UpdatedAt: now,
 	}
 
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT id, role, is_active FROM users").
+		WithArgs(uid.String(), "admin").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "role", "is_active"}).AddRow(uid.String(), "admin", true))
 	mock.ExpectExec("UPDATE users SET").
 		WithArgs("admin", "$2a$10$hash", "Admin", "User", "admin", true, nil, now, uid.String()).
 		WillReturnResult(sqlmock.NewErrorResult(errors.New("rows affected error")))
+	mock.ExpectRollback()
 
 	// Execute
 	err := repo.Update(user)
@@ -502,6 +520,58 @@ func TestUserMySQL_Update_RowsAffectedError(t *testing.T) {
 	// Assert
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "rows affected")
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestUserMySQL_Update_LastActiveAdminRejected(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		role     entity.UserRole
+		isActive bool
+	}{
+		{name: "demote", role: entity.UserRoleTerminal, isActive: true},
+		{name: "deactivate", role: entity.UserRoleAdmin, isActive: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, mock, db := newUserRepo(t)
+			defer func() { _ = db.Close() }()
+
+			uid := uuid.New()
+			user := &entity.User{ID: uid, Role: tc.role, IsActive: tc.isActive, UpdatedAt: time.Now()}
+
+			mock.ExpectBegin()
+			mock.ExpectQuery("SELECT id, role, is_active FROM users").
+				WithArgs(uid.String(), "admin").
+				WillReturnRows(sqlmock.NewRows([]string{"id", "role", "is_active"}).AddRow(uid.String(), "admin", true))
+			mock.ExpectRollback()
+
+			err := repo.Update(user)
+			assert.ErrorIs(t, err, provider.ErrLastAdmin)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+func TestUserMySQL_Update_AllowsDemoteWhenAnotherActiveAdminExists(t *testing.T) {
+	repo, mock, db := newUserRepo(t)
+	defer func() { _ = db.Close() }()
+
+	uid, otherID := uuid.New(), uuid.New()
+	now := time.Now().Truncate(time.Second)
+	user := &entity.User{ID: uid, UserName: "a", Password: "h", Name: "A", Surname: "B", Role: entity.UserRoleTerminal, IsActive: true, UpdatedAt: now}
+
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT id, role, is_active FROM users").
+		WithArgs(uid.String(), "admin").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "role", "is_active"}).
+			AddRow(uid.String(), "admin", true).
+			AddRow(otherID.String(), "admin", true))
+	mock.ExpectExec("UPDATE users SET").
+		WithArgs("a", "h", "A", "B", "terminal", true, nil, now, uid.String()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	assert.NoError(t, repo.Update(user))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -514,15 +584,37 @@ func TestUserMySQL_Delete_Success(t *testing.T) {
 
 	uid := uuid.New()
 
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT id, role, is_active FROM users").
+		WithArgs(uid.String(), "admin").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "role", "is_active"}).AddRow(uid.String(), "terminal", true))
 	mock.ExpectExec("UPDATE users SET deleted_at").
 		WithArgs(sqlmock.AnyArg(), uid.String()).
 		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
 
 	// Execute
 	err := repo.Delete(uid)
 
 	// Assert
 	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestUserMySQL_Delete_LastActiveAdminRejected(t *testing.T) {
+	repo, mock, db := newUserRepo(t)
+	defer func() { _ = db.Close() }()
+
+	uid := uuid.New()
+
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT id, role, is_active FROM users").
+		WithArgs(uid.String(), "admin").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "role", "is_active"}).AddRow(uid.String(), "admin", true))
+	mock.ExpectRollback()
+
+	err := repo.Delete(uid)
+	assert.ErrorIs(t, err, provider.ErrLastAdmin)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -533,9 +625,11 @@ func TestUserMySQL_Delete_NotFound(t *testing.T) {
 
 	uid := uuid.New()
 
-	mock.ExpectExec("UPDATE users SET deleted_at").
-		WithArgs(sqlmock.AnyArg(), uid.String()).
-		WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT id, role, is_active FROM users").
+		WithArgs(uid.String(), "admin").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "role", "is_active"}))
+	mock.ExpectRollback()
 
 	// Execute
 	err := repo.Delete(uid)
@@ -553,9 +647,14 @@ func TestUserMySQL_Delete_DBError(t *testing.T) {
 
 	uid := uuid.New()
 
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT id, role, is_active FROM users").
+		WithArgs(uid.String(), "admin").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "role", "is_active"}).AddRow(uid.String(), "terminal", true))
 	mock.ExpectExec("UPDATE users SET deleted_at").
 		WithArgs(sqlmock.AnyArg(), uid.String()).
 		WillReturnError(errors.New("delete failed"))
+	mock.ExpectRollback()
 
 	// Execute
 	err := repo.Delete(uid)
@@ -573,9 +672,14 @@ func TestUserMySQL_Delete_RowsAffectedError(t *testing.T) {
 
 	uid := uuid.New()
 
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT id, role, is_active FROM users").
+		WithArgs(uid.String(), "admin").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "role", "is_active"}).AddRow(uid.String(), "terminal", true))
 	mock.ExpectExec("UPDATE users SET deleted_at").
 		WithArgs(sqlmock.AnyArg(), uid.String()).
 		WillReturnResult(sqlmock.NewErrorResult(errors.New("rows affected error")))
+	mock.ExpectRollback()
 
 	// Execute
 	err := repo.Delete(uid)
