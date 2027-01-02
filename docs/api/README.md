@@ -109,6 +109,13 @@ Visits report times (UTC, `null` without scans):
 - `signed_out` always equals `last_scan_at`, even while the visitor is still inside. Use `sign_status` to tell
   whether the visitor has left.
 
+Visits report order by `sign_status`, also in the CSV export:
+
+- `asc` lists the people in the building first: `signed_in`, `signed_out`, `not_signed`. `desc` is the reverse.
+- Within a status the rows are always sorted by surname, then by name, A to Z. Visitors without a surname come first.
+- The status belongs to a day, so in a range of several days one person can be in several status groups. Use a
+  single day to see who is in the building.
+
 Attendance matrix rules:
 
 - School days are the weekdays of the range (max 45 days) up to and including today. There is no

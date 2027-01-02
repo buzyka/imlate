@@ -135,8 +135,8 @@ func (s *Service) GetFireList(gradeParam, formGroupParam string) (FireListPageDa
 
 	filter.Page = 1
 	filter.PageSize = maxFireListRows
-	// OrderField stays empty: the priority ordering below is not expressible as
-	// a single SQL sort, and the result set is one class at most.
+	// OrderField stays empty: sortRows below orders the rows, and the result
+	// set is one class at most.
 
 	result, err := s.Reports.GetVisitReport(from, to, filter)
 	if err != nil {
