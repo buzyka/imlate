@@ -295,6 +295,110 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin-api/settings/attendance": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Returns the school-wide lateness threshold. Defaults to 09:00 when it has never been saved.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-settings"
+                ],
+                "summary": "Get attendance settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AttendanceSettings"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Saves the school-wide lateness threshold and returns the saved settings.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-settings"
+                ],
+                "summary": "Update attendance settings",
+                "parameters": [
+                    {
+                        "description": "Attendance settings",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AttendanceSettings"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AttendanceSettings"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin-api/theme": {
             "get": {
                 "security": [
@@ -1872,6 +1976,27 @@ const docTemplate = `{
             ],
             "properties": {
                 "key": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_http_controller_adminapi.AttendanceSettings": {
+            "type": "object",
+            "properties": {
+                "late_after": {
+                    "description": "LateAfter is the time of day (HH:MM, 00:00-23:59) after which the first sign-in of the day counts\nas late. Signing in exactly at this time is not late. The time is in the application timezone.",
+                    "type": "string",
+                    "example": "09:00"
+                }
+            }
+        },
+        "internal_http_controller_adminapi.AuthErrorResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "integer"
+                },
+                "message": {
                     "type": "string"
                 }
             }

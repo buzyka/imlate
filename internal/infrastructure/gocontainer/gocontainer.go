@@ -93,6 +93,12 @@ func Build(cfg *config.Config) {
 		}
 	})
 
+	container.MustSingleton(container.Global, func() provider.SettingsRepository {
+		return &repository.SettingsMySQL{
+			Connection: connection,
+		}
+	})
+
 	container.MustSingleton(container.Global, func() *tracking.StudentTracker {
 		tracker := &tracking.StudentTracker{}
 		container.MustFill(container.Global, tracker)

@@ -72,3 +72,6 @@ type PostReportsVisitsRequest = usecase.PostReportsVisitsRequest
 
 // PostReportsVisitsResponse is a Swagger-visible alias for the POST reports response.
 type PostReportsVisitsResponse = usecase.PostReportsVisitsResponse
+
+// AttendanceSettings is a Swagger-visible alias for the attendance settings payload.
+type AttendanceSettings = usecase.AttendanceSettings

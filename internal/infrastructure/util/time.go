@@ -39,6 +39,11 @@ func Now() time.Time {
 	return time.Now().In(appLocal)
 }
 
+// InAppLocal converts t to the application timezone.
+func InAppLocal(t time.Time) time.Time {
+	return t.In(appLocal)
+}
+
 func ParseTimeStrToLocal(timeStr string) (time.Time, error) {
 	t, err := time.Parse(time.RFC3339, timeStr)
 	if err != nil {
