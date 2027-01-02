@@ -53,9 +53,9 @@ All under `/admin-api/*`. Require a valid JWT token with `admin` role.
 | `GET` | `/admin-api/users` | List all users |
 | `GET` | `/admin-api/users/:id` | Get user by ID |
 | `POST` | `/admin-api/users` | Create a new user |
-| `PUT` | `/admin-api/users/:id` | Update a user |
+| `PUT` | `/admin-api/users/:id` | Update a user. 409 when you deactivate yourself, change your own role or leave no active admin |
 | `PUT` | `/admin-api/users/:id/password` | Update user password |
-| `DELETE` | `/admin-api/users/:id` | Delete a user (soft delete) |
+| `DELETE` | `/admin-api/users/:id` | Delete a user (soft delete). 409 when you delete yourself or the last active admin |
 
 **Visitor Management**
 

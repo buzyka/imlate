@@ -1038,7 +1038,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Updates profile and role fields for the user identified by UUID.",
+                "description": "Updates profile and role fields for the user identified by UUID. You cannot deactivate yourself or change your own role, and at least one active admin must remain.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1079,6 +1079,18 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
                         }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
                     }
                 }
             },
@@ -1088,7 +1100,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Deletes the user identified by UUID.",
+                "description": "Deletes the user identified by UUID. You cannot delete yourself, and at least one active admin must remain.",
                 "produces": [
                     "application/json"
                 ],
@@ -1114,6 +1126,18 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
                         }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -235,6 +236,8 @@ func TestUpdateUserHandler_Success(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 
 	userID := uuid.New()
+	mockRepo.On("WithAdminsLocked").Return([]uuid.UUID{uuid.New(), userID}, nil)
+	c.Set("id", &entity.User{ID: uuid.New()})
 	c.Params = gin.Params{{Key: "id", Value: userID.String()}}
 
 	body, _ := json.Marshal(UpdateUserRequest{
@@ -288,6 +291,8 @@ func TestUpdateUserHandler_UpdateError(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 
 	userID := uuid.New()
+	mockRepo.On("WithAdminsLocked").Return([]uuid.UUID{uuid.New(), userID}, nil)
+	c.Set("id", &entity.User{ID: uuid.New()})
 	c.Params = gin.Params{{Key: "id", Value: userID.String()}}
 
 	body, _ := json.Marshal(UpdateUserRequest{
@@ -315,6 +320,8 @@ func TestDeleteUserHandler_Success(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 
 	userID := uuid.New()
+	mockRepo.On("WithAdminsLocked").Return([]uuid.UUID{uuid.New(), userID}, nil)
+	c.Set("id", &entity.User{ID: uuid.New()})
 	c.Params = gin.Params{{Key: "id", Value: userID.String()}}
 	c.Request = httptest.NewRequest(http.MethodDelete, "/admin-api/users/"+userID.String(), nil)
 
@@ -343,6 +350,8 @@ func TestDeleteUserHandler_Error(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 
 	userID := uuid.New()
+	mockRepo.On("WithAdminsLocked").Return([]uuid.UUID{uuid.New(), userID}, nil)
+	c.Set("id", &entity.User{ID: uuid.New()})
 	c.Params = gin.Params{{Key: "id", Value: userID.String()}}
 	c.Request = httptest.NewRequest(http.MethodDelete, "/admin-api/users/"+userID.String(), nil)
 
@@ -359,6 +368,7 @@ func TestUpdatePasswordHandler_Success(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 
 	userID := uuid.New()
+	mockRepo.On("WithAdminsLocked").Return([]uuid.UUID{uuid.New(), userID}, nil)
 	c.Params = gin.Params{{Key: "id", Value: userID.String()}}
 
 	body, _ := json.Marshal(UpdatePasswordRequest{Password: "newpassword123"})
@@ -409,6 +419,7 @@ func TestUpdatePasswordHandler_UpdateError(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 
 	userID := uuid.New()
+	mockRepo.On("WithAdminsLocked").Return([]uuid.UUID{uuid.New(), userID}, nil)
 	c.Params = gin.Params{{Key: "id", Value: userID.String()}}
 
 	body, _ := json.Marshal(UpdatePasswordRequest{Password: "newpassword123"})
@@ -423,4 +434,60 @@ func TestUpdatePasswordHandler_UpdateError(t *testing.T) {
 
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	mockRepo.AssertExpectations(t)
+}
+
+func TestUserHandlers_Conflict(t *testing.T) {
+	for name, tc := range map[string]struct {
+		handler func(*AdminAPIController) gin.HandlerFunc
+		body    string
+		want    string
+	}{
+		"delete yourself": {
+			handler: (*AdminAPIController).DeleteUserHandler,
+			want:    "you cannot delete your own account",
+		},
+		"deactivate yourself": {
+			handler: (*AdminAPIController).UpdateUserHandler,
+			body:    `{"name":"A","surname":"B","role":"admin","is_active":false}`,
+			want:    "you cannot deactivate your own account",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mockRepo, controller := setupTest()
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			admin := &entity.User{ID: uuid.New(), Role: entity.UserRoleAdmin, IsActive: true}
+			mockRepo.On("WithAdminsLocked").Return([]uuid.UUID{admin.ID, uuid.New()}, nil)
+			mockRepo.On("FindByID", admin.ID).Return(admin, nil).Maybe()
+			c.Set("id", admin)
+			c.Params = gin.Params{{Key: "id", Value: admin.ID.String()}}
+			c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+
+			tc.handler(controller)(c)
+
+			assert.Equal(t, http.StatusConflict, w.Code)
+			assert.JSONEq(t, `{"error":"`+tc.want+`"}`, w.Body.String())
+			mockRepo.AssertNotCalled(t, "Update", mock.Anything)
+			mockRepo.AssertNotCalled(t, "Delete", mock.Anything)
+		})
+	}
+}
+
+func TestUserHandlers_NoCurrentUser(t *testing.T) {
+	for name, handler := range map[string]func(*AdminAPIController) gin.HandlerFunc{
+		"update": (*AdminAPIController).UpdateUserHandler,
+		"delete": (*AdminAPIController).DeleteUserHandler,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, controller := setupTest()
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Params = gin.Params{{Key: "id", Value: uuid.NewString()}}
+			c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":"A","surname":"B","role":"admin","is_active":true}`))
+
+			handler(controller)(c)
+
+			assert.Equal(t, http.StatusUnauthorized, w.Code)
+		})
+	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/buzyka/imlate/internal/domain/entity"
+	"github.com/buzyka/imlate/internal/domain/provider"
 	"github.com/google/uuid"
 )
 
@@ -63,11 +64,8 @@ func (a *AdminAPI) RegisterTerminal(adminLogin, adminPassword, terminalName stri
 		if err := existing.SetPassword(rawPassword); err != nil {
 			return nil, fmt.Errorf("failed to set password: %w", err)
 		}
-		existing.CreatedBy = &admin.ID
-		existing.UpdatedAt = time.Now()
-
-		if err := a.UserRepo.Update(existing); err != nil {
-			return nil, fmt.Errorf("failed to update terminal: %w", err)
+		if err := a.updateTerminal(existing.ID, existing.Password, admin.ID); err != nil {
+			return nil, err
 		}
 		if err := a.revokeSessions(existing.ID); err != nil {
 			return nil, err
@@ -115,4 +113,27 @@ func generateSecurePassword() (string, error) {
 		return "", err
 	}
 	return base64.URLEncoding.EncodeToString(b), nil
+}
+
+// updateTerminal reads the terminal again under the lock, because Update writes
+// the whole row and an admin may have changed its role or state in the meantime.
+func (a *AdminAPI) updateTerminal(id uuid.UUID, passwordHash string, adminID uuid.UUID) error {
+	return a.UserRepo.WithAdminsLocked(func(users provider.UserRepository, _ []uuid.UUID) error {
+		user, err := users.FindByID(id)
+		if err != nil {
+			return fmt.Errorf("failed to read terminal: %w", err)
+		}
+		if user.Role != entity.UserRoleTerminal {
+			return errors.New("the user is not a terminal anymore")
+		}
+
+		user.Password = passwordHash
+		user.CreatedBy = &adminID
+		user.UpdatedAt = time.Now()
+
+		if err := users.Update(user); err != nil {
+			return fmt.Errorf("failed to update terminal: %w", err)
+		}
+		return nil
+	})
 }

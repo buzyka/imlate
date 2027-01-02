@@ -1,6 +1,7 @@
 package adminapi
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/buzyka/imlate/internal/domain/entity"
@@ -138,7 +139,7 @@ type UpdateUserRequest struct {
 
 // UpdateUserHandler godoc
 // @Summary      Update admin user
-// @Description  Updates profile and role fields for the user identified by UUID.
+// @Description  Updates profile and role fields for the user identified by UUID. You cannot deactivate yourself or change your own role, and at least one active admin must remain.
 // @Tags         admin-users
 // @Accept       json
 // @Produce      json
@@ -146,6 +147,8 @@ type UpdateUserRequest struct {
 // @Param        request  body      UpdateUserRequest  true  "Update user request"
 // @Success      200      {object}  entity.User
 // @Failure      400      {object}  ErrorResponse
+// @Failure      401      {object}  ErrorResponse
+// @Failure      409      {object}  ErrorResponse
 // @Security     ApiKeyAuth
 // @Router       /admin-api/users/{id} [put]
 func (ac *AdminAPIController) UpdateUserHandler() gin.HandlerFunc {
@@ -161,7 +164,16 @@ func (ac *AdminAPIController) UpdateUserHandler() gin.HandlerFunc {
 			return
 		}
 
-		user, err := ac.AdminAPI.UpdateUser(id, req.Name, req.Surname, req.Role, req.IsActive)
+		admin, ok := currentAdminUser(c)
+		if !ok {
+			return
+		}
+
+		user, err := ac.AdminAPI.UpdateUser(admin.ID, id, req.Name, req.Surname, req.Role, req.IsActive)
+		if errors.Is(err, usecase.ErrUserConflict) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
@@ -211,12 +223,14 @@ func (ac *AdminAPIController) UpdatePasswordHandler() gin.HandlerFunc {
 
 // DeleteUserHandler godoc
 // @Summary      Delete admin user
-// @Description  Deletes the user identified by UUID.
+// @Description  Deletes the user identified by UUID. You cannot delete yourself, and at least one active admin must remain.
 // @Tags         admin-users
 // @Produce      json
 // @Param        id   path      string  true  "User UUID"
 // @Success      200  {object}  MessageResponse
 // @Failure      400  {object}  ErrorResponse
+// @Failure      401  {object}  ErrorResponse
+// @Failure      409  {object}  ErrorResponse
 // @Failure      500  {object}  ErrorResponse
 // @Security     ApiKeyAuth
 // @Router       /admin-api/users/{id} [delete]
@@ -227,7 +241,17 @@ func (ac *AdminAPIController) DeleteUserHandler() gin.HandlerFunc {
 			return
 		}
 
-		if err := ac.AdminAPI.DeleteUser(id); err != nil {
+		admin, ok := currentAdminUser(c)
+		if !ok {
+			return
+		}
+
+		err := ac.AdminAPI.DeleteUser(admin.ID, id)
+		if errors.Is(err, usecase.ErrUserConflict) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
+		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
