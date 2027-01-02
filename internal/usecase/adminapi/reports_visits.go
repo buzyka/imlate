@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/buzyka/imlate/internal/domain/provider"
+	"github.com/buzyka/imlate/internal/infrastructure/util"
 )
 
 const (
@@ -120,6 +121,8 @@ func (a *AdminAPI) GetReportsVisits(from, to string, opt ...ReportsVisitsOption)
 		PageSize:     opts.pageSize,
 	}
 
+	a.ensureTodayRows(fromTime, toTime)
+
 	report, err := a.VisitDailyReportRepo.GetVisitReport(fromTime, toExclusive, filter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get visit report: %w", err)
@@ -154,6 +157,25 @@ func (a *AdminAPI) GetReportsVisits(from, to string, opt ...ReportsVisitsOption)
 		TotalPages: totalPages,
 		Data:       items,
 	}, nil
+}
+
+func (a *AdminAPI) ensureTodayRows(from, to time.Time) {
+	now := util.Now()
+	today := now.Format(time.DateOnly)
+	if today < from.Format(time.DateOnly) || today > to.Format(time.DateOnly) {
+		return
+	}
+	if err := a.VisitDailyReportRepo.EnsureDayRows(now); err != nil {
+		a.logError("visits report: ensure day rows failed", "day", today, "error", err)
+	}
+}
+
+// logError is nil-safe so that AdminAPI stays usable without a logger.
+func (a *AdminAPI) logError(msg string, keysAndValues ...interface{}) {
+	if a.Logger == nil {
+		return
+	}
+	a.Logger.Errorw(msg, keysAndValues...)
 }
 
 var validSignStatuses = map[string]bool{

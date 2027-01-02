@@ -151,6 +151,45 @@ func TestEnsureDayRows_InsertError(t *testing.T) {
 	assert.Error(t, err)
 }
 
+// --- EnsureVisitorDayRow ---
+
+const ensureVisitorDayRowSQL = `INSERT IGNORE INTO visit_daily_report (day, visitor_id, visits_count)
+		SELECT ?, ?, 0 FROM DUAL
+		WHERE EXISTS (SELECT 1 FROM visit_daily_report WHERE day = ? LIMIT 1)`
+
+func TestEnsureVisitorDayRow_InsertsRow(t *testing.T) {
+	repo, mock := newReportRepo(t)
+	mock.ExpectExec(q(ensureVisitorDayRowSQL)).
+		WithArgs("2026-03-10", int32(25), "2026-03-10").
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	err := repo.EnsureVisitorDayRow(25, time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC))
+	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// Zero affected rows means the day is not initialized yet or the row already
+// exists; neither is an error.
+func TestEnsureVisitorDayRow_NothingInserted(t *testing.T) {
+	repo, mock := newReportRepo(t)
+	mock.ExpectExec(q(ensureVisitorDayRowSQL)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
+
+	err := repo.EnsureVisitorDayRow(25, time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC))
+	assert.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestEnsureVisitorDayRow_InsertError(t *testing.T) {
+	repo, mock := newReportRepo(t)
+	insertErr := errors.New("insert failed")
+	mock.ExpectExec(q(ensureVisitorDayRowSQL)).WillReturnError(insertErr)
+
+	err := repo.EnsureVisitorDayRow(25, time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC))
+	assert.ErrorIs(t, err, insertErr)
+	assert.Contains(t, err.Error(), "ensure visitor day row insert failed")
+}
+
 // --- RecalculateVisitorDay ---
 
 func TestRecalculateVisitorDay_Success(t *testing.T) {

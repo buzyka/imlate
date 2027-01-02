@@ -9,6 +9,7 @@ import (
 	"github.com/buzyka/imlate/internal/domain/entity"
 	"github.com/buzyka/imlate/internal/domain/provider"
 	"github.com/buzyka/imlate/internal/domain/provider/providertest"
+	"github.com/buzyka/imlate/internal/infrastructure/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -17,8 +18,11 @@ func intPtr(i int) *int { return &i }
 
 func newVisitorTestAPI() (*AdminAPI, *providertest.VisitorRepositoryMock) {
 	mockRepo := new(providertest.VisitorRepositoryMock)
+	reportRepo := new(providertest.VisitDailyReportRepositoryMock)
+	reportRepo.On("EnsureVisitorDayRow", mock.Anything, mock.Anything).Return(nil).Maybe()
 	api := &AdminAPI{
-		VisitorRepo: mockRepo,
+		VisitorRepo:          mockRepo,
+		VisitDailyReportRepo: reportRepo,
 		Config: &config.Config{
 			VisitorImageDir:       "/tmp/test-visitor-images",
 			VisitorImageURLPrefix: "/assets/img/visitors",
@@ -158,6 +162,76 @@ func TestCreateVisitor_NoKeys(t *testing.T) {
 	assert.Equal(t, []string{}, result.Keys)
 	assert.False(t, result.ImportedFromISAMS)
 	mockRepo.AssertExpectations(t)
+}
+
+func TestCreateVisitor_AddsVisitorToTodaysReport(t *testing.T) {
+	api, mockRepo := newVisitorTestAPI()
+	reportRepo := new(providertest.VisitDailyReportRepositoryMock)
+	api.VisitDailyReportRepo = reportRepo
+
+	mockRepo.On("SaveVisitor", mock.Anything).Run(func(args mock.Arguments) {
+		args.Get(0).(*entity.Visitor).Id = 30
+	}).Return(nil)
+	mockRepo.On("FindKeysByVisitorId", int32(30)).Return([]string{}, nil)
+	reportRepo.On("EnsureVisitorDayRow", int32(30), mock.MatchedBy(isToday)).Return(nil).Once()
+
+	_, err := api.CreateVisitor("Alice", "Smith", true, nil, nil, "", nil)
+
+	assert.NoError(t, err)
+	reportRepo.AssertExpectations(t)
+}
+
+func TestCreateVisitor_ReportRowErrorIsLoggedNotReturned(t *testing.T) {
+	api, mockRepo := newVisitorTestAPI()
+	reportRepo := new(providertest.VisitDailyReportRepositoryMock)
+	logger, logs := util.NewTestLogger()
+	api.VisitDailyReportRepo = reportRepo
+	api.Logger = logger
+
+	mockRepo.On("SaveVisitor", mock.Anything).Run(func(args mock.Arguments) {
+		args.Get(0).(*entity.Visitor).Id = 31
+	}).Return(nil)
+	mockRepo.On("FindKeysByVisitorId", int32(31)).Return([]string{}, nil)
+	reportRepo.On("EnsureVisitorDayRow", int32(31), mock.Anything).Return(errors.New("lock timeout"))
+
+	result, err := api.CreateVisitor("Alice", "Smith", true, nil, nil, "", nil)
+
+	assert.NoError(t, err)
+	assert.Equal(t, int32(31), result.Id)
+	assert.Contains(t, logs.String(), "ensure visitor day row failed")
+	assert.Contains(t, logs.String(), "lock timeout")
+	reportRepo.AssertExpectations(t)
+}
+
+// The visitor is stored even when a key is rejected, so they must be in the
+// report as well.
+func TestCreateVisitor_KeyErrorStillAddsVisitorToReport(t *testing.T) {
+	api, mockRepo := newVisitorTestAPI()
+	reportRepo := new(providertest.VisitDailyReportRepositoryMock)
+	api.VisitDailyReportRepo = reportRepo
+
+	mockRepo.On("SaveVisitor", mock.Anything).Run(func(args mock.Arguments) {
+		args.Get(0).(*entity.Visitor).Id = 32
+	}).Return(nil)
+	mockRepo.On("AddKeyToVisitor", mock.Anything, "TAKEN").Return(errors.New("key already assigned"))
+	reportRepo.On("EnsureVisitorDayRow", int32(32), mock.Anything).Return(nil).Once()
+
+	_, err := api.CreateVisitor("Alice", "Smith", true, nil, nil, "", []string{"taken"})
+
+	assert.Error(t, err)
+	reportRepo.AssertExpectations(t)
+}
+
+func TestCreateVisitor_SaveErrorDoesNotTouchReport(t *testing.T) {
+	api, mockRepo := newVisitorTestAPI()
+	reportRepo := new(providertest.VisitDailyReportRepositoryMock)
+	api.VisitDailyReportRepo = reportRepo
+	mockRepo.On("SaveVisitor", mock.Anything).Return(errors.New("db error"))
+
+	_, err := api.CreateVisitor("Alice", "Smith", true, nil, nil, "", nil)
+
+	assert.Error(t, err)
+	reportRepo.AssertNotCalled(t, "EnsureVisitorDayRow", mock.Anything, mock.Anything)
 }
 
 func TestUpdateVisitor_Success(t *testing.T) {
