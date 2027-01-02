@@ -85,7 +85,7 @@ All under `/admin-api/*`. Require a valid JWT token with `admin` role.
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/admin-api/reports/visits` | Paginated attendance report with filters (deprecated, use `POST`) |
-| `POST` | `/admin-api/reports/visits` | Paginated attendance report with multi-value filters, sorting and `status_counts` totals that ignore the `sign_status` filter |
+| `POST` | `/admin-api/reports/visits` | Paginated attendance report with multi-value filters, surname search, sorting and `status_counts` totals that ignore the `sign_status` filter |
 | `POST` | `/admin-api/track/visit` | Manual sign-in/out on behalf of a visitor |
 
 **Fire Alarm**

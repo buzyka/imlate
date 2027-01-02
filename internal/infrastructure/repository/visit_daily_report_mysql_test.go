@@ -561,10 +561,11 @@ func TestGetVisitReport_StatusCounts(t *testing.T) {
 	const baseWhere = " FROM visit_daily_report r JOIN visitors v ON v.id = r.visitor_id" +
 		" WHERE r.day >= ? AND r.day < ? AND v.deleted_at IS NULL"
 	visitorFilter := provider.VisitReportFilter{
-		IsStudent: &isStudent, YearGroups: []int{2, 3}, FormGroups: []string{"2 B"},
+		IsStudent: &isStudent, YearGroups: []int{2, 3}, FormGroups: []string{"2 B"}, Surname: "o_b",
 	}
-	visitorWhere := " AND v.is_student = ? AND v.year_group IN (?, ?) AND v.form_group IN (?)"
-	visitorArgs := []driver.Value{true, 2, 3, "2 B"}
+	visitorWhere := " AND v.is_student = ? AND v.year_group IN (?, ?) AND v.form_group IN (?)" +
+		` AND v.surname LIKE ? ESCAPE '\\'`
+	visitorArgs := []driver.Value{true, 2, 3, "2 B", `%o\_b%`}
 	withStatus := visitorFilter
 	withStatus.SignStatuses = []string{"signed_in"}
 
@@ -687,6 +688,30 @@ func TestBuildVisitorFilters_FormGroups(t *testing.T) {
 	})
 	assert.Equal(t, " AND v.form_group IN (?, ?)", clause)
 	assert.Equal(t, []interface{}{"2 A", "2 B"}, args)
+}
+
+func TestBuildVisitorFilters_Surname(t *testing.T) {
+	clause, args := buildVisitorFilters(provider.VisitReportFilter{Surname: "lov"})
+	assert.Equal(t, ` AND v.surname LIKE ? ESCAPE '\\'`, clause)
+	assert.Equal(t, []interface{}{"%lov%"}, args)
+
+	_, args = buildVisitorFilters(provider.VisitReportFilter{Surname: "%"})
+	assert.Equal(t, []interface{}{`%\%%`}, args)
+}
+
+func TestEscapeLike(t *testing.T) {
+	cases := map[string]string{
+		"":           "",
+		"O'Brien-Ёж": "O'Brien-Ёж",
+		"%":          `\%`,
+		"_":          `\_`,
+		`\`:          `\\`,
+		`\%`:         `\\\%`,
+		`a\_b%c`:     `a\\\_b\%c`,
+	}
+	for in, want := range cases {
+		assert.Equal(t, want, escapeLike(in), "input %q", in)
+	}
 }
 
 // The column, the filter and the counts must share one definition per status;

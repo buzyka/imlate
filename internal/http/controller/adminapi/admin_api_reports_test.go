@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/buzyka/imlate/internal/domain/provider"
@@ -287,4 +288,34 @@ func TestVisitsReportsPostHandler_StatusCounts(t *testing.T) {
 			mockRepo.AssertExpectations(t)
 		})
 	}
+}
+
+func TestVisitsReportsPostHandler_SurnameFilter(t *testing.T) {
+	post := func(controller *AdminAPIController, surname string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPost, "/admin-api/reports/visits", bytes.NewBufferString(
+			`{"from":"2026-04-01","to":"2026-04-01","filters":{"surname":"`+surname+`"}}`))
+		c.Request.Header.Set("Content-Type", "application/json")
+		controller.VisitsReportsPostHandler()(c)
+		return w
+	}
+
+	t.Run("passed to the report", func(t *testing.T) {
+		mockRepo, controller := setupReportsTest()
+		mockRepo.On("GetVisitReport", mock.Anything, mock.Anything,
+			mock.MatchedBy(func(f provider.VisitReportFilter) bool { return f.Surname == "love" })).
+			Return(&provider.VisitReportResult{}, nil)
+
+		assert.Equal(t, http.StatusOK, post(controller, "love").Code)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("too long", func(t *testing.T) {
+		_, controller := setupReportsTest()
+
+		w := post(controller, strings.Repeat("a", 65))
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Contains(t, w.Body.String(), "'surname' must not exceed 64 characters")
+	})
 }
