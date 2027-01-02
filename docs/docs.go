@@ -1573,6 +1573,76 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin-api/visitors/{id}/tracks": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Returns every track of the visitor on the day, oldest first, with its source: a terminal, or manual with the reason.\nThe day runs from 00:00 to 24:00 UTC, like in the visits report, so the number of tracks equals its visits_count\n(the report can be a few seconds behind).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-visitors"
+                ],
+                "summary": "List tracks of a visitor for one day",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Visitor ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Day (YYYY-MM-DD). By default today in the application timezone",
+                        "name": "date",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.VisitorTracksResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/login": {
             "post": {
                 "description": "Authenticates a user with username/password and returns a JWT token.\nCredentials can be sent as JSON or form fields (` + "`" + `username` + "`" + `, ` + "`" + `password` + "`" + `).",
@@ -2247,6 +2317,46 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.TrackSource": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "description": "Name of the terminal or the admin. Null when unknown, for example for scans made before terminals had accounts.",
+                    "type": "string",
+                    "example": "Main gate"
+                },
+                "reason": {
+                    "description": "Reason is present only for manual tracks. Null when no reason was given.",
+                    "type": "string",
+                    "example": "Forgot the card"
+                },
+                "type": {
+                    "description": "Type is terminal for a scan at a terminal and manual for everything else.",
+                    "type": "string",
+                    "enum": [
+                        "terminal",
+                        "manual"
+                    ]
+                }
+            }
+        },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.VisitorTrack": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt is the time of the track in UTC.",
+                    "type": "string",
+                    "example": "2026-12-28T07:02:11Z"
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 1001
+                },
+                "source": {
+                    "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.TrackSource"
+                }
+            }
+        },
         "github_com_buzyka_imlate_internal_usecase_theme.AssetState": {
             "type": "object",
             "properties": {
@@ -2892,6 +3002,26 @@ const docTemplate = `{
                 },
                 "updated_at": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_http_controller_adminapi.VisitorTracksResponse": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string",
+                    "example": "2026-12-28"
+                },
+                "tracks": {
+                    "description": "Tracks lists the scans of the day, oldest first. Empty when there were none.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.VisitorTrack"
+                    }
+                },
+                "visitor_id": {
+                    "type": "integer",
+                    "example": 42
                 }
             }
         },

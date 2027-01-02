@@ -64,12 +64,25 @@ All under `/admin-api/*`. Require a valid JWT token with `admin` role.
 | `GET` | `/admin-api/visitors` | List all visitors |
 | `GET` | `/admin-api/visitors/form-groups` | List form groups in use with visitor counts (optional `?grade=N`), for autocomplete |
 | `GET` | `/admin-api/visitors/:id` | Get visitor by ID |
+| `GET` | `/admin-api/visitors/:id/tracks` | Tracks of a visitor on one day (optional `?date=YYYY-MM-DD`, today by default) |
 | `POST` | `/admin-api/visitors` | Create a new visitor |
 | `PUT` | `/admin-api/visitors/:id` | Update a visitor |
 | `POST` | `/admin-api/visitors/:id/image` | Upload visitor photo |
 | `POST` | `/admin-api/visitors/:id/key` | Add a key to a visitor |
 | `DELETE` | `/admin-api/visitors/:id/key/:key` | Remove a key from a visitor |
 | `DELETE` | `/admin-api/visitors/:id` | Delete a visitor (soft delete) |
+
+Tracks of a visitor:
+
+- The tracks are ordered by time, oldest first. `created_at` is in UTC.
+- `source.type` is `terminal` for a scan at a terminal and `manual` for everything else. A `manual` source also has
+  the `reason`, `null` when none was given.
+- `source.name` is the terminal or the admin, also after that user was deleted. It is `null` when unknown, for
+  example for scans made before terminals had accounts.
+- The default date is today in `APP_LOCAL_TIMEZONE`, but the day itself runs from 00:00 to 24:00 UTC, like in the
+  visits report. A scan just after local midnight can therefore belong to the previous day.
+- The number of tracks equals `visits_count` of the visits report, which can be a few seconds behind.
+- A deleted or unknown visitor returns 404.
 
 **Theme Management**
 
