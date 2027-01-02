@@ -13,7 +13,7 @@ import (
 const (
 	defaultAttendancePageSize = 20
 	maxAttendancePageSize     = 200
-	maxAttendanceRangeDays    = 45
+	maxReportRangeDays        = 45
 )
 
 const (
@@ -63,7 +63,7 @@ type PostReportsAttendanceOrder struct {
 type PostReportsAttendanceResponse struct {
 	Page  int `json:"page"`
 	Limit int `json:"limit"`
-	// Total is the number of visitors matching the filters.
+	// Total is the number of visitors matching the filters, without those created after the last school day.
 	Total       int `json:"total"`
 	TotalPages  int `json:"total_pages"`
 	DaysCovered int `json:"days_covered"`
@@ -96,8 +96,9 @@ type AttendanceDay struct {
 	// State is signed_in only for today: on time and still inside. An absent day has only date and state;
 	// the other fields are left out.
 	State string `json:"state" enums:"completed,late,signed_in,absent"`
-	// CheckIn and CheckOut are HH:MM in the application timezone. CheckOut is null when the last scan was a sign-in.
-	CheckIn  *string `json:"check_in" example:"08:41"`
+	// CheckIn is the first sign-in as HH:MM in the application timezone.
+	CheckIn *string `json:"check_in" example:"08:41"`
+	// CheckOut is the last sign-out as HH:MM in the application timezone. Null when the last scan was a sign-in.
 	CheckOut *string `json:"check_out" example:"16:07"`
 	// Hours is the time from the first to the last scan. Null after a single scan and while still inside today.
 	Hours *float64 `json:"hours" example:"7.4"`
@@ -130,7 +131,7 @@ type AttendanceSummary struct {
 }
 
 func (a *AdminAPI) GetPostReportsAttendance(req *PostReportsAttendanceRequest) (*PostReportsAttendanceResponse, error) {
-	from, to, err := parseAttendanceRange(req.From, req.To)
+	from, to, err := parseReportRange(req.From, req.To)
 	if err != nil {
 		return nil, err
 	}
@@ -138,16 +139,9 @@ func (a *AdminAPI) GetPostReportsAttendance(req *PostReportsAttendanceRequest) (
 	if err != nil {
 		return nil, err
 	}
-	lateAfter, err := a.LateAfter()
+	days, err := a.attendanceDays(from, to)
 	if err != nil {
 		return nil, err
-	}
-
-	now := util.Now()
-	dates := schoolDays(from, to, now)
-	days := make([]provider.SchoolDay, len(dates))
-	for i, date := range dates {
-		days[i] = newSchoolDay(date, lateAfter, now)
 	}
 
 	report, err := a.VisitDailyReportRepo.GetAttendanceReport(days, filter)
@@ -171,7 +165,23 @@ func (a *AdminAPI) GetPostReportsAttendance(req *PostReportsAttendanceRequest) (
 	return resp, nil
 }
 
-func parseAttendanceRange(fromStr, toStr string) (from, to time.Time, err error) {
+// attendanceDays returns the school days of the range with the current late threshold.
+func (a *AdminAPI) attendanceDays(from, to time.Time) ([]provider.SchoolDay, error) {
+	lateAfter, err := a.LateAfter()
+	if err != nil {
+		return nil, err
+	}
+	now := util.Now()
+	dates := schoolDays(from, to, now)
+	days := make([]provider.SchoolDay, len(dates))
+	for i, date := range dates {
+		days[i] = newSchoolDay(date, lateAfter, now)
+	}
+	return days, nil
+}
+
+// parseReportRange parses an inclusive date range, puts it in order and limits its length.
+func parseReportRange(fromStr, toStr string) (from, to time.Time, err error) {
 	if from, err = time.Parse(time.DateOnly, fromStr); err != nil {
 		return from, to, fmt.Errorf("%w: invalid 'from' date", ErrInvalidRequestFormat)
 	}
@@ -181,8 +191,8 @@ func parseAttendanceRange(fromStr, toStr string) (from, to time.Time, err error)
 	if to.Before(from) {
 		from, to = to, from
 	}
-	if !to.Before(from.AddDate(0, 0, maxAttendanceRangeDays)) {
-		return from, to, fmt.Errorf("%w: the date range must not exceed %d days", ErrInvalidRequestFormat, maxAttendanceRangeDays)
+	if !to.Before(from.AddDate(0, 0, maxReportRangeDays)) {
+		return from, to, fmt.Errorf("%w: the date range must not exceed %d days", ErrInvalidRequestFormat, maxReportRangeDays)
 	}
 	return from, to, nil
 }

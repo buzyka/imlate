@@ -116,17 +116,8 @@ func (ac *AdminAPIController) logFireAlarmChange(c *gin.Context, action string, 
 	if ac.Logger == nil {
 		return
 	}
-	// Read the identity directly instead of via currentAdminUser: that helper
-	// writes a 401/500 body when the context is missing a user, which on this
-	// path would append a second payload to an already-written 200.
-	username := "unknown"
-	if data, exists := c.Get("id"); exists {
-		if admin, ok := data.(*entity.User); ok {
-			username = admin.UserName
-		}
-	}
 	ac.Logger.Infow("fire alarm "+action,
-		"admin", username,
+		"admin", adminUsernameForLog(c),
 		"duration_seconds", durationSeconds,
 	)
 }

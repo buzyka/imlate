@@ -20,6 +20,7 @@ var computedFields = map[string]bool{
 	"visits_count":         true,
 	"signed_in":            true,
 	"signed_out":           true,
+	"last_scan_at":         true,
 	"duration_minutes":     true,
 	"clear_minutes_inside": true,
 }
@@ -42,6 +43,7 @@ var AllowedVisitReportFields = map[string]bool{
 	"visits_count":         true,
 	"signed_in":            true,
 	"signed_out":           true,
+	"last_scan_at":         true,
 	"duration_minutes":     true,
 	"clear_minutes_inside": true,
 }
@@ -69,10 +71,11 @@ type PostReportsVisitsRequest struct {
 	// Limit is the page size. Defaults to 100 when omitted or 0 or less; must not exceed 1000.
 	Limit int `json:"limit" maximum:"1000"`
 	// Fields selects which optional fields to include in each row.
-	// Computed fields (visit_date, sign_status, visits_count, signed_in, signed_out, duration_minutes)
-	// are always present regardless of this list.
+	// Computed fields (visit_date, sign_status, visits_count, signed_in, signed_out, last_scan_at,
+	// duration_minutes, clear_minutes_inside) are always present regardless of this list.
 	// Allowed values: visitor_id, visit_date, name, surname, is_student, year_group, form_group,
-	// visits_count, sign_status, signed_in, signed_out, duration_minutes, email, image.
+	// visits_count, sign_status, signed_in, signed_out, last_scan_at, duration_minutes,
+	// clear_minutes_inside, email, image.
 	// Omit or leave empty to return all optional fields.
 	Fields  []string                  `json:"fields"`
 	Filters *PostReportsVisitsFilters `json:"filters"`
@@ -100,10 +103,14 @@ type PostReportsVisitsResponse struct {
 	Page  int `json:"page"`
 	Limit int `json:"limit"`
 	// Total is the number of rows matching all filters, including sign_status.
-	Total        int                              `json:"total"`
-	TotalPages   int                              `json:"total_pages"`
+	Total      int `json:"total"`
+	TotalPages int `json:"total_pages"`
+	// StatusCounts covers all rows matching the other filters. It does not depend on sign_status.
 	StatusCounts provider.VisitReportStatusCounts `json:"status_counts"`
-	Data         []map[string]interface{}         `json:"data"`
+	// Data has one row per visitor and day. signed_in is the first scan of the day and last_scan_at the last
+	// one, both in UTC and null without scans. signed_out always equals last_scan_at, even while the visitor is
+	// still inside, so use sign_status to tell whether the visitor has left.
+	Data []map[string]interface{} `json:"data"`
 }
 
 func (a *AdminAPI) GetPostReportsVisits(req *PostReportsVisitsRequest) (*PostReportsVisitsResponse, error) {
@@ -136,39 +143,12 @@ func (a *AdminAPI) GetPostReportsVisits(req *PostReportsVisitsRequest) (*PostRep
 		return nil, fmt.Errorf("%w: 'limit' must not exceed %d", ErrInvalidRequestFormat, MaxReportsVisitsPageSize)
 	}
 
-	filter := provider.VisitReportFilter{
-		Page:     page,
-		PageSize: pageSize,
+	filter, err := buildVisitsFilter(req.Filters, req.Order)
+	if err != nil {
+		return nil, err
 	}
-
-	if req.Filters != nil {
-		filter.IsStudent = req.Filters.IsStudent
-
-		for _, s := range req.Filters.SignStatus {
-			if !validSignStatuses[s] {
-				return nil, fmt.Errorf("%w: invalid 'sign_status' value '%s', must be one of 'signed_in', 'signed_out', 'not_signed'", ErrInvalidRequestFormat, s)
-			}
-		}
-		filter.SignStatuses = req.Filters.SignStatus
-		filter.YearGroups = req.Filters.YearGroup
-		filter.FormGroups = normalizeFormGroupFilter(req.Filters.FormGroup)
-
-		filter.Surname, err = normalizeSurnameFilter(req.Filters.Surname)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	if req.Order != nil {
-		if !allowedSortFields[req.Order.Field] {
-			return nil, fmt.Errorf("%w: unsupported sort field '%s'", ErrInvalidRequestFormat, req.Order.Field)
-		}
-		if !allowedSortDirections[req.Order.Direction] {
-			return nil, fmt.Errorf("%w: unsupported sort direction '%s', must be 'asc' or 'desc'", ErrInvalidRequestFormat, req.Order.Direction)
-		}
-		filter.OrderField = req.Order.Field
-		filter.OrderDirection = req.Order.Direction
-	}
+	filter.Page = page
+	filter.PageSize = pageSize
 
 	if toTime.Before(fromTime) {
 		toTime, fromTime = fromTime, toTime
@@ -200,6 +180,39 @@ func (a *AdminAPI) GetPostReportsVisits(req *PostReportsVisitsRequest) (*PostRep
 		StatusCounts: report.StatusCounts,
 		Data:         data,
 	}, nil
+}
+
+// buildVisitsFilter validates the filters and the order of the visits report.
+func buildVisitsFilter(filters *PostReportsVisitsFilters, order *PostReportsVisitsOrder) (provider.VisitReportFilter, error) {
+	var filter provider.VisitReportFilter
+	if filters != nil {
+		for _, s := range filters.SignStatus {
+			if !validSignStatuses[s] {
+				return filter, fmt.Errorf("%w: invalid 'sign_status' value '%s', must be one of 'signed_in', 'signed_out', 'not_signed'", ErrInvalidRequestFormat, s)
+			}
+		}
+		surname, err := normalizeSurnameFilter(filters.Surname)
+		if err != nil {
+			return filter, err
+		}
+		filter.Surname = surname
+		filter.IsStudent = filters.IsStudent
+		filter.SignStatuses = filters.SignStatus
+		filter.YearGroups = filters.YearGroup
+		filter.FormGroups = normalizeFormGroupFilter(filters.FormGroup)
+	}
+
+	if order != nil {
+		if !allowedSortFields[order.Field] {
+			return filter, fmt.Errorf("%w: unsupported sort field '%s'", ErrInvalidRequestFormat, order.Field)
+		}
+		if !allowedSortDirections[order.Direction] {
+			return filter, fmt.Errorf("%w: unsupported sort direction '%s', must be 'asc' or 'desc'", ErrInvalidRequestFormat, order.Direction)
+		}
+		filter.OrderField = order.Field
+		filter.OrderDirection = order.Direction
+	}
+	return filter, nil
 }
 
 // normalizeSurnameFilter trims the requested surname and checks its length in
@@ -258,6 +271,7 @@ func buildPostRowMap(row provider.VisitReportRow, fields []string) map[string]in
 		"visits_count":         row.VisitsCount,
 		"signed_in":            row.SignedIn,
 		"signed_out":           row.SignedOut,
+		"last_scan_at":         row.SignedOut,
 		"duration_minutes":     row.DurationMinutes,
 		"clear_minutes_inside": row.ClearMinutesInside,
 	}

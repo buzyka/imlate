@@ -139,11 +139,12 @@ definitions:
   github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceDay:
     properties:
       check_in:
-        description: CheckIn and CheckOut are HH:MM in the application timezone. CheckOut
-          is null when the last scan was a sign-in.
+        description: CheckIn is the first sign-in as HH:MM in the application timezone.
         example: "08:41"
         type: string
       check_out:
+        description: CheckOut is the last sign-out as HH:MM in the application timezone.
+          Null when the last scan was a sign-in.
         example: "16:07"
         type: string
       clear_hours:
@@ -312,8 +313,11 @@ definitions:
       sign_status:
         type: string
       signed_in:
+        description: SignedIn is the first scan of the day.
         type: string
       signed_out:
+        description: SignedOut is the last scan of the day, even while the visitor
+          is still inside.
         type: string
       surname:
         type: string
@@ -494,6 +498,21 @@ definitions:
       message:
         type: string
     type: object
+  internal_http_controller_adminapi.PostReportsAttendanceExportRequest:
+    properties:
+      filters:
+        $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceFilters'
+      from:
+        description: From and To are inclusive dates (YYYY-MM-DD). The range must
+          not exceed 45 days.
+        example: "2026-08-31"
+        type: string
+      order:
+        $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceOrder'
+      to:
+        example: "2026-09-06"
+        type: string
+    type: object
   internal_http_controller_adminapi.PostReportsAttendanceRequest:
     properties:
       filters:
@@ -546,20 +565,37 @@ definitions:
       summary:
         $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceSummary'
       total:
-        description: Total is the number of visitors matching the filters.
+        description: Total is the number of visitors matching the filters, without
+          those created after the last school day.
         type: integer
       total_pages:
         type: integer
+    type: object
+  internal_http_controller_adminapi.PostReportsVisitsExportRequest:
+    properties:
+      filters:
+        $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsVisitsFilters'
+      from:
+        description: From and To are inclusive dates (YYYY-MM-DD). The range must
+          not exceed 45 days.
+        example: "2026-12-23"
+        type: string
+      order:
+        $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsVisitsOrder'
+      to:
+        example: "2026-12-23"
+        type: string
     type: object
   internal_http_controller_adminapi.PostReportsVisitsRequest:
     properties:
       fields:
         description: |-
           Fields selects which optional fields to include in each row.
-          Computed fields (visit_date, sign_status, visits_count, signed_in, signed_out, duration_minutes)
-          are always present regardless of this list.
+          Computed fields (visit_date, sign_status, visits_count, signed_in, signed_out, last_scan_at,
+          duration_minutes, clear_minutes_inside) are always present regardless of this list.
           Allowed values: visitor_id, visit_date, name, surname, is_student, year_group, form_group,
-          visits_count, sign_status, signed_in, signed_out, duration_minutes, email, image.
+          visits_count, sign_status, signed_in, signed_out, last_scan_at, duration_minutes,
+          clear_minutes_inside, email, image.
           Omit or leave empty to return all optional fields.
         items:
           type: string
@@ -586,6 +622,10 @@ definitions:
   internal_http_controller_adminapi.PostReportsVisitsResponse:
     properties:
       data:
+        description: |-
+          Data has one row per visitor and day. signed_in is the first scan of the day and last_scan_at the last
+          one, both in UTC and null without scans. signed_out always equals last_scan_at, even while the visitor is
+          still inside, so use sign_status to tell whether the visitor has left.
         items:
           additionalProperties: true
           type: object
@@ -595,7 +635,10 @@ definitions:
       page:
         type: integer
       status_counts:
-        $ref: '#/definitions/github_com_buzyka_imlate_internal_domain_provider.VisitReportStatusCounts'
+        allOf:
+        - $ref: '#/definitions/github_com_buzyka_imlate_internal_domain_provider.VisitReportStatusCounts'
+        description: StatusCounts covers all rows matching the other filters. It does
+          not depend on sign_status.
       total:
         description: Total is the number of rows matching all filters, including sign_status.
         type: integer
@@ -897,6 +940,49 @@ paths:
       summary: Get attendance matrix
       tags:
       - admin-reports
+  /admin-api/reports/attendance/export:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Returns one row per visitor and one column per school day as a CSV file (UTF-8 with BOM) named attendance-report-<from>.csv. Takes the same filters and order as POST /admin-api/reports/attendance, without pagination.
+        A day holds the hours, or the state (Completed, Late, Signed in, Absent) when there are no hours. It is empty before the visitor was created.
+      parameters:
+      - description: Search criteria
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_http_controller_adminapi.PostReportsAttendanceExportRequest'
+      produces:
+      - text/csv
+      - application/json
+      responses:
+        "200":
+          description: CSV file
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Export attendance matrix as CSV
+      tags:
+      - admin-reports
   /admin-api/reports/visits:
     get:
       deprecated: true
@@ -976,6 +1062,14 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/internal_http_controller_adminapi.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -983,6 +1077,49 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: Search visitor attendance report
+      tags:
+      - admin-reports
+  /admin-api/reports/visits/export:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Returns all rows of the report as a CSV file (UTF-8 with BOM) named fire-report-<from>.csv. Takes the same filters and order as POST /admin-api/reports/visits, without pagination and field selection.
+        The date range must not exceed 45 days.
+      parameters:
+      - description: Search criteria
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_http_controller_adminapi.PostReportsVisitsExportRequest'
+      produces:
+      - text/csv
+      - application/json
+      responses:
+        "200":
+          description: CSV file
+          schema:
+            type: file
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Export visitor attendance report as CSV
       tags:
       - admin-reports
   /admin-api/settings/attendance:

@@ -99,7 +99,15 @@ the threshold is converted to UTC separately for each day, which takes daylight 
 | `GET` | `/admin-api/reports/visits` | Paginated attendance report with filters (deprecated, use `POST`) |
 | `POST` | `/admin-api/reports/visits` | Paginated attendance report with multi-value filters, surname search, sorting and `status_counts` totals that ignore the `sign_status` filter |
 | `POST` | `/admin-api/reports/attendance` | Attendance matrix: one row per visitor, one cell per school day, plus totals |
+| `POST` | `/admin-api/reports/visits/export` | All rows of the visits report as a CSV file |
+| `POST` | `/admin-api/reports/attendance/export` | The attendance matrix of all matching visitors as a CSV file |
 | `POST` | `/admin-api/track/visit` | Manual sign-in/out on behalf of a visitor |
+
+Visits report times (UTC, `null` without scans):
+
+- `signed_in` is the first scan of the day, `last_scan_at` is the last one.
+- `signed_out` always equals `last_scan_at`, even while the visitor is still inside. Use `sign_status` to tell
+  whether the visitor has left.
 
 Attendance matrix rules:
 
@@ -111,7 +119,24 @@ Attendance matrix rules:
   for a visitor who is still inside today; `hours` is also `null` after a single scan.
 - Days before the visitor was created are left out. Visitors created before this column existed have no
   creation date and get all days.
+- Visitors created after the last school day of the range are not listed and not counted in `total`.
 - `per_day` and `summary` cover all visitors matching the filters, not only the current page.
+
+CSV export rules:
+
+- The body is the same as for the report itself, without `page`, `limit` and `fields`. The range is limited to
+  45 days for both reports. Validation errors are returned as JSON.
+- The file is UTF-8 with BOM, comma-separated, with English headers. Its name contains the first day of the
+  range: `fire-report-2026-12-23.csv`, `attendance-report-2026-08-31.csv`.
+- Visits columns: `#`, `Name`, `Surname`, `Form group`, `Last activity`, `Student` (`Yes` or `No`),
+  `Status`. `Last activity` is the last scan (`YYYY-MM-DD HH:MM`, application timezone), or only the day when
+  there were no scans.
+- Attendance columns: `#`, `Surname & First Name`, one per school day (`YYYY-MM-DD`), `Total hours`. A day holds
+  the hours, or `Completed`, `Late`, `Signed in` or `Absent` when there are no hours. It is empty before the
+  visitor was created. A late day that has hours shows only the hours.
+- Names, surnames and form groups that start with `=`, `+`, `-`, `@`, a tab or a line break get a leading `'`,
+  so that spreadsheets do not run them as formulas.
+- Every export is logged with the admin's username, the filters and the number of rows.
 
 **Fire Alarm**
 

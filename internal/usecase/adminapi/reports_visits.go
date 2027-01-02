@@ -64,15 +64,17 @@ var (
 )
 
 type ReportsVisitsResponseItem struct {
-	VisitDate       string     `json:"visit_date"`
-	VisitorID       int        `json:"visitor_id"`
-	Name            string     `json:"name"`
-	Surname         string     `json:"surname"`
-	IsStudent       bool       `json:"is_student"`
-	YearGroup       *int       `json:"year_group,omitempty"`
-	VisitsCount     int        `json:"visits_count"`
-	SignStatus      string     `json:"sign_status"`
-	SignedIn        *time.Time `json:"signed_in,omitempty"`
+	VisitDate   string `json:"visit_date"`
+	VisitorID   int    `json:"visitor_id"`
+	Name        string `json:"name"`
+	Surname     string `json:"surname"`
+	IsStudent   bool   `json:"is_student"`
+	YearGroup   *int   `json:"year_group,omitempty"`
+	VisitsCount int    `json:"visits_count"`
+	SignStatus  string `json:"sign_status"`
+	// SignedIn is the first scan of the day.
+	SignedIn *time.Time `json:"signed_in,omitempty"`
+	// SignedOut is the last scan of the day, even while the visitor is still inside.
 	SignedOut       *time.Time `json:"signed_out,omitempty"`
 	DurationMinutes *int       `json:"duration_minutes,omitempty"`
 }
