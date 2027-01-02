@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/buzyka/imlate/internal/domain/entity"
+	"github.com/buzyka/imlate/internal/usecase/tracking"
 	"github.com/gin-gonic/gin"
 )
 
@@ -20,12 +21,15 @@ type ManualTrackResponse struct {
 	Visitor   *entity.Visitor `json:"visitor"`
 	TrackType string          `json:"track_type"`
 	TrackDate string          `json:"track_date"`
+	// ERPSync tells whether the scan was sent to iSAMS. The scan is saved in any case.
+	ERPSync tracking.SyncResult `json:"erp_sync"`
 }
 
 // ManualTrackHandler godoc
 // @Summary      Manual visitor track
 // @Description  Manually records a visitor sign-in/sign-out event on behalf of a visitor by an admin.
 // @Description  Used when a visitor forgot their key, lost it, or is otherwise unable to use it.
+// @Description  Once the scan is saved the answer is 200, even when it could not be sent to iSAMS: see `erp_sync`. Do not repeat such a request, it would record a second scan.
 // @Tags         admin-tracking
 // @Accept       json
 // @Produce      json
@@ -78,17 +82,11 @@ func (ac *AdminAPIController) ManualTrackHandler() gin.HandlerFunc {
 			eType = "sign-out"
 		}
 
-		if track.Visitor.IsStudent {
-			if err := ac.StudentTracker.Track(c, track.Visitor); err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-				return
-			}
-		}
-
 		c.JSON(http.StatusOK, ManualTrackResponse{
 			Visitor:   track.Visitor,
 			TrackType: eType,
 			TrackDate: track.CreatedAt.Format("2006-01-02 15:04:05"),
+			ERPSync:   ac.ERPSync.SyncTrack(c, track, entity.ERPSyncSourceManual),
 		})
 	}
 }

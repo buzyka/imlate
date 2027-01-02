@@ -73,6 +73,7 @@ Theme and tracking-page customization logic:
 Student attendance tracking against ERP:
 
 - `StudentTracker` -- when a student is tracked, fetches current registration periods from iSAMS and writes attendance/registration status back.
+- `ERPSync` -- sends a saved scan with `StudentTracker` and records failures in `erp_sync_errors`. It never returns an error: the scan is stored, so the handlers answer 200 with the result in `erp_sync`.
 - `TrackUntrackedStudentsAsAbsence()` -- cron-driven: marks students who have not registered as absent in iSAMS.
 
 ### `internal/usecase/synchroniser`

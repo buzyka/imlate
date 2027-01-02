@@ -290,8 +290,9 @@ func TestGetPeriodsLogsAndContinues(t *testing.T) {
 	env.mockClient.On("GetCurrentRegistrationPeriodsForDivision", int32(1)).Return(nil, errors.New("division error"))
 	env.mockClient.On("GetCurrentRegistrationPeriodsForDivision", int32(2)).Return(resp, nil)
 
-	schedule, err := env.tracker.getPeriods(env.mockClient, []int32{1, 2})
+	schedule, skipped, err := env.tracker.getPeriods(env.mockClient, []int32{1, 2})
 	assert.NoError(t, err)
+	assert.EqualError(t, errors.Join(skipped...), "division 1: division error")
 	assert.Len(t, schedule.Periods, 1)
 	assert.True(t, env.logs.FilterMessageSnippet("Error getting registration periods for division 1").Len() > 0)
 
@@ -347,13 +348,12 @@ func TestFillAttendanceInfo(t *testing.T) {
 	env.mockClient.AssertExpectations(t)
 }
 
-func TestTrack_NewClientErrorLogs(t *testing.T) {
+func TestTrack_NewClientError(t *testing.T) {
 	env := prepareTrackingTestEnv(t)
 	env.mockFactory.On("NewClient", mock.Anything).Return(nil, errors.New("factory error"))
 
-	err := env.tracker.Track(context.Background(), makeVisitor())
-	assert.Error(t, err)
-	assert.True(t, env.logs.FilterMessageSnippet("Error creating ERP client for student 1").Len() > 0)
+	syncErr := env.tracker.Track(context.Background(), makeVisitor())
+	assert.Equal(t, &SyncError{Type: entity.ERPSyncClientInit, Message: "failed to create ERP client: factory error"}, syncErr)
 
 	env.mockFactory.AssertExpectations(t)
 }
@@ -374,22 +374,21 @@ func TestTrack_NoUpdate(t *testing.T) {
 	env.mockClient.On("GetCurrentRegistrationPeriodsForDivision", int32(1)).Return(resp, nil)
 	env.mockClient.On("GetRegistrationStatusForStudent", "S1", int32(100)).Return(status, nil)
 
-	err := env.tracker.Track(context.Background(), student)
-	assert.NoError(t, err)
+	syncErr := env.tracker.Track(context.Background(), student)
+	assert.Nil(t, syncErr)
 
 	env.mockClient.AssertExpectations(t)
 	env.mockFactory.AssertExpectations(t)
 }
 
-func TestTrack_GetPeriodsErrorLogs(t *testing.T) {
+func TestTrack_GetPeriodsError(t *testing.T) {
 	env := prepareTrackingTestEnv(t)
 	student := makeVisitor()
 
 	env.mockFactory.On("NewClient", mock.Anything).Return(erp.Client(nil), nil)
 
-	err := env.tracker.Track(context.Background(), student)
-	assert.Error(t, err)
-	assert.True(t, env.logs.FilterMessageSnippet("Error getting periods for student 1").Len() > 0)
+	syncErr := env.tracker.Track(context.Background(), student)
+	assert.Equal(t, &SyncError{Type: entity.ERPSyncPeriodsUnavailable, Message: "erp client is nil"}, syncErr)
 }
 
 func TestTrack_UpdateMainAndPeriods(t *testing.T) {
@@ -420,14 +419,14 @@ func TestTrack_UpdateMainAndPeriods(t *testing.T) {
 	env.mockClient.On("PutRegistration", "S1", int32(101), mock.Anything).Return(nil)
 
 	util.SetCurrentTime(8, 30)
-	err := env.tracker.Track(context.Background(), student)
-	assert.NoError(t, err)
+	syncErr := env.tracker.Track(context.Background(), student)
+	assert.Nil(t, syncErr)
 
 	env.mockClient.AssertExpectations(t)
 	env.mockFactory.AssertExpectations(t)
 }
 
-func TestTrack_PutRegistrationErrorInPeriodLoopLogs(t *testing.T) {
+func TestTrack_PutRegistrationErrorInPeriodLoop(t *testing.T) {
 	env := prepareTrackingTestEnv(t)
 	student := makeVisitor()
 
@@ -455,9 +454,9 @@ func TestTrack_PutRegistrationErrorInPeriodLoopLogs(t *testing.T) {
 	env.mockClient.On("PutRegistration", "S1", int32(101), mock.Anything).Return(errors.New("put error"))
 
 	util.SetCurrentTime(8, 30)
-	err := env.tracker.Track(context.Background(), student)
-	assert.Error(t, err)
-	assert.True(t, env.logs.FilterMessageSnippet("Error updating registration for student 1, period 101").Len() > 0)
+	syncErr := env.tracker.Track(context.Background(), student)
+	assert.Equal(t, &SyncError{Type: entity.ERPSyncPartial, PeriodID: ptrInt32(101), MainSent: true,
+		Message: "main registration was sent, sent lesson periods: [], failed: period 101: put error"}, syncErr)
 }
 
 func TestTrack_MainUpdateOnly(t *testing.T) {
@@ -478,24 +477,22 @@ func TestTrack_MainUpdateOnly(t *testing.T) {
 	}}
 
 	statusMain := &isams.RegistrationStatus{SchoolID: "S1", RegistrationPeriodID: 100, IsRegistered: 0, IsPresent: false}
-	statusP1 := &isams.RegistrationStatus{SchoolID: "S1", RegistrationPeriodID: 101, IsRegistered: 0, IsPresent: false}
 
 	env.mockFactory.On("NewClient", mock.Anything).Return(env.mockClient, nil)
 	env.mockClient.On("GetCurrentRegistrationPeriodsForDivision", int32(1)).Return(resp, nil)
 	env.mockClient.On("GetRegistrationStatusForStudent", "S1", int32(100)).Return(statusMain, nil)
-	env.mockClient.On("GetRegistrationStatusForStudent", "S1", int32(101)).Return(statusP1, nil)
 
 	env.mockClient.On("PutRegistration", "S1", int32(100), mock.Anything).Return(nil)
 
 	util.SetCurrentTime(7, 50)
-	err := env.tracker.Track(context.Background(), student)
-	assert.NoError(t, err)
+	syncErr := env.tracker.Track(context.Background(), student)
+	assert.Nil(t, syncErr)
 
 	env.mockClient.AssertExpectations(t)
 	env.mockFactory.AssertExpectations(t)
 }
 
-func TestTrack_PutRegistrationErrorLogs(t *testing.T) {
+func TestTrack_PutRegistrationError(t *testing.T) {
 	env := prepareTrackingTestEnv(t)
 	student := makeVisitor()
 
@@ -513,9 +510,8 @@ func TestTrack_PutRegistrationErrorLogs(t *testing.T) {
 	env.mockClient.On("PutRegistration", "S1", int32(100), mock.Anything).Return(errors.New("put error"))
 
 	util.SetCurrentTime(7, 50)
-	err := env.tracker.Track(context.Background(), student)
-	assert.Error(t, err)
-	assert.True(t, env.logs.FilterMessageSnippet("Error updating registration for student 1, period 100").Len() > 0)
+	syncErr := env.tracker.Track(context.Background(), student)
+	assert.Equal(t, &SyncError{Type: entity.ERPSyncInternal, PeriodID: ptrInt32(100), Message: "put error"}, syncErr)
 }
 
 func TestTrack_TrackForbyPeriodsError(t *testing.T) {
@@ -541,17 +537,17 @@ func TestTrack_TrackForbyPeriodsError(t *testing.T) {
 	}}
 
 	statusMain := &isams.RegistrationStatus{SchoolID: "S1", RegistrationPeriodID: 100, IsRegistered: 0, IsPresent: false}
-	statusP1 := &isams.RegistrationStatus{SchoolID: "S1", RegistrationPeriodID: 101, IsRegistered: 0, IsPresent: false}
 
 	env.mockFactory.On("NewClient", mock.Anything).Return(env.mockClient, nil)
 	env.mockClient.On("GetCurrentRegistrationPeriodsForDivision", int32(1)).Return(resp, nil)
 	env.mockClient.On("GetRegistrationStatusForStudent", "S1", int32(100)).Return(statusMain, nil)
-	env.mockClient.On("GetRegistrationStatusForStudent", "S1", int32(101)).Return(statusP1, nil)
+	env.mockClient.On("GetRegistrationStatusForStudent", "S1", int32(101)).Return(statusMain, nil)
 	env.mockClient.On("PutRegistration", "S1", int32(100), mock.Anything).Return(nil)
 
 	util.SetCurrentTime(7, 50)
-	err := env.tracker.Track(context.Background(), student)
-	assert.Error(t, err)
+	syncErr := env.tracker.Track(context.Background(), student)
+	assert.Equal(t, &SyncError{Type: entity.ERPSyncInternal, MainSent: true,
+		Message: "main registration was sent, lessons were not: default lesson absence code not found"}, syncErr)
 }
 
 func TestTrack_MainPeriodNotFound(t *testing.T) {
@@ -565,15 +561,14 @@ func TestTrack_MainPeriodNotFound(t *testing.T) {
 	resp := &isams.RegistrationPeriodsResponse{RegistrationPeriods: []isams.RegistrationPeriod{
 		makePeriod(100, "AM", "AM", mainStart, mainTime, mainFinish),
 	}}
-	statusMain := &isams.RegistrationStatus{SchoolID: "S1", RegistrationPeriodID: 100, IsRegistered: 0, IsPresent: false}
 
 	env.mockFactory.On("NewClient", mock.Anything).Return(env.mockClient, nil)
 	env.mockClient.On("GetCurrentRegistrationPeriodsForDivision", int32(1)).Return(resp, nil)
-	env.mockClient.On("GetRegistrationStatusForStudent", "S1", int32(100)).Return(statusMain, nil)
 
 	util.SetCurrentTime(7, 50)
-	err := env.tracker.Track(context.Background(), student)
-	assert.Error(t, err)
+	syncErr := env.tracker.Track(context.Background(), student)
+	assert.Equal(t, &SyncError{Type: entity.ERPSyncNoRegistrationPeriod,
+		Message: "main registration period not found: expected default period TT"}, syncErr)
 }
 
 func TestTrackUntrackedStudentsAsAbsence_FindAllError(t *testing.T) {

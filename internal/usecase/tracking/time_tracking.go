@@ -43,7 +43,7 @@ func (s *StudentTracker) TrackUntrackedStudentsAsAbsence(ctx context.Context, op
 	if cfg.YearGroup == nil {
 		cfg.YearGroup = []*int32{}
 	}
-	
+
 	students, err := s.VisitorRepo.FindAll(provider.WithERPYearGroups(cfg.YearGroupSlice()))
 	if err != nil {
 		return err
@@ -66,7 +66,7 @@ func (s *StudentTracker) trackAbsenceForNotRegisteredStudent(ctx context.Context
 	}
 
 	// Get periods for visitor for today
-	schedule, err := s.getPeriods(erpClient, student.ErpDivisions)
+	schedule, _, err := s.getPeriods(erpClient, student.ErpDivisions)
 	if err != nil {
 		s.Logger.Errorf("Error getting periods for student %d: %v", student.Id, err)
 		return err

@@ -30,7 +30,7 @@ type Request struct {
 type TrackerController struct {
 	VisitorRepository provider.VisitorRepository      `container:"type"`
 	TrackRepository   provider.VisitorTrackRepository `container:"type"`
-	StudentTracker    *tracking.StudentTracker        `container:"type"`
+	ERPSync           *tracking.ERPSync               `container:"type"`
 	Aggregator        *reportaggregator.Aggregator    `container:"type"`
 }
 
@@ -38,6 +38,8 @@ type TrackResponse struct {
 	Visitor   *entity.Visitor `json:"visitor"`
 	TrackType string          `json:"track_type"`
 	TrackDate string          `json:"track_date"`
+	// ERPSync tells whether the scan was sent to iSAMS. The scan is saved in any case.
+	ERPSync tracking.SyncResult `json:"erp_sync"`
 }
 
 func (tc *TrackerController) TrackHandler() gin.HandlerFunc {
@@ -151,19 +153,11 @@ func (tc *TrackerController) FindAndTrackHandler() gin.HandlerFunc {
 			}
 		}
 
-		if track.Visitor.IsStudent {
-			if err := tc.StudentTracker.Track(ctx, track.Visitor); err != nil {
-				ctx.JSON(http.StatusInternalServerError, gin.H{
-					"error": err.Error(),
-				})
-				return
-			}
-		}
-
 		response := TrackResponse{
 			Visitor:   track.Visitor,
 			TrackType: eType,
 			TrackDate: track.CreatedAt.Format("2006-01-02 15:04:05"),
+			ERPSync:   tc.ERPSync.SyncTrack(ctx, track, entity.ERPSyncSourceKiosk),
 		}
 		ctx.JSON(http.StatusOK, response)
 	}

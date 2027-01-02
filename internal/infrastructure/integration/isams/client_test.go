@@ -168,7 +168,6 @@ func TestClientFactory_getTokenSource_ReusesExistingTokenSource(t *testing.T) {
 		ClientSecret: "test_client_secret",
 	}
 
-	ctx := context.Background()
 	baseURL := tokenServer.URL
 	tokenURL := baseURL + TokenEndpoint
 	cfg := clientcredentials.Config{
@@ -178,7 +177,7 @@ func TestClientFactory_getTokenSource_ReusesExistingTokenSource(t *testing.T) {
 	}
 
 	// First call should reuse existing tokenSource
-	ts := factory.getTokenSource(ctx, cfg, baseURL)
+	ts := getTokenSource(&cfg, time.Second)
 	assert.Equal(t, mockTokenSource, ts)
 
 	// Reset for cleanup
@@ -202,7 +201,6 @@ func TestClientFactory_getTokenSource_CreatesNewTokenSource(t *testing.T) {
 		ClientSecret: "test_client_secret",
 	}
 
-	ctx := context.Background()
 	baseURL := tokenServer.URL
 	tokenURL := baseURL + TokenEndpoint
 	cfg := clientcredentials.Config{
@@ -212,7 +210,7 @@ func TestClientFactory_getTokenSource_CreatesNewTokenSource(t *testing.T) {
 	}
 
 	// Should create a new token source
-	ts := factory.getTokenSource(ctx, cfg, baseURL)
+	ts := getTokenSource(&cfg, time.Second)
 	assert.NotNil(t, ts)
 	assert.NotNil(t, tokenSource)
 

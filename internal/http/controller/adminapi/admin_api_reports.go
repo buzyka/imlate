@@ -160,3 +160,38 @@ func (ac *AdminAPIController) AttendanceReportsPostHandler() gin.HandlerFunc {
 		c.JSON(http.StatusOK, resp)
 	}
 }
+
+// ERPSyncErrorsReportHandler godoc
+// @Summary      Get the iSAMS sync error log
+// @Description  Returns the scans that were saved but not (fully) sent to iSAMS, newest first by default. Times are in the application timezone.
+// @Tags         admin-reports
+// @Accept       json
+// @Produce      json
+// @Param        body  body      PostReportsERPSyncErrorsRequest  true  "Search criteria"
+// @Success      200   {object}  PostReportsERPSyncErrorsResponse
+// @Failure      400   {object}  ErrorResponse
+// @Failure      401   {object}  AuthErrorResponse
+// @Failure      403   {object}  AuthErrorResponse
+// @Failure      500   {object}  ErrorResponse
+// @Security     ApiKeyAuth
+// @Router       /admin-api/reports/erp-sync-errors [post]
+func (ac *AdminAPIController) ERPSyncErrorsReportHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req usecase.PostReportsERPSyncErrorsRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body: " + err.Error()})
+			return
+		}
+
+		resp, err := ac.AdminAPI.GetPostReportsERPSyncErrors(&req)
+		if err != nil {
+			if errors.Is(err, usecase.ErrInvalidRequestFormat) {
+				c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, resp)
+	}
+}

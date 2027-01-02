@@ -52,8 +52,12 @@ func TestAttendanceRoutes_AdminOnly(t *testing.T) {
 	tracks := new(providertest.VisitorTrackRepositoryMock)
 	tracks.On("FindVisitorDayTracks", int32(42), mock.Anything).Return(nil, nil).Once()
 
+	syncErrors := new(providertest.ERPSyncErrorRepositoryMock)
+	syncErrors.On("GetReport", mock.Anything).Return(&provider.ERPSyncErrorReport{}, nil).Once()
+
 	router := adminRouter(t, users, refreshTokens, &adminapi.AdminAPI{
 		SettingsRepo: settings, VisitDailyReportRepo: reports, VisitorRepo: visitors, VisitorTrackRepo: tracks,
+		ERPSyncErrorRepo: syncErrors,
 	})
 	call := func(method, path, token, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -81,6 +85,7 @@ func TestAttendanceRoutes_AdminOnly(t *testing.T) {
 	const reportPath = "/admin-api/reports/attendance"
 	const visitsExportPath = "/admin-api/reports/visits/export"
 	const tracksPath = "/admin-api/visitors/42/tracks"
+	const syncErrorsPath = "/admin-api/reports/erp-sync-errors"
 	const reportBody = `{"from":"2026-09-01","to":"2026-09-01"}`
 	for _, route := range []struct{ method, path, body string }{
 		{http.MethodGet, path, ""},
@@ -89,6 +94,7 @@ func TestAttendanceRoutes_AdminOnly(t *testing.T) {
 		{http.MethodPost, reportPath + "/export", reportBody},
 		{http.MethodPost, visitsExportPath, reportBody},
 		{http.MethodGet, tracksPath, ""},
+		{http.MethodPost, syncErrorsPath, reportBody},
 	} {
 		assert.Equal(t, http.StatusUnauthorized, call(route.method, route.path, "", route.body).Code, route)
 		assert.Equal(t, http.StatusForbidden, call(route.method, route.path, terminal, route.body).Code, route)
@@ -96,6 +102,7 @@ func TestAttendanceRoutes_AdminOnly(t *testing.T) {
 	assert.Empty(t, reports.Calls)
 	assert.Empty(t, visitors.Calls)
 	assert.Empty(t, tracks.Calls)
+	assert.Empty(t, syncErrors.Calls)
 	settings.AssertNotCalled(t, "Get", mock.Anything)
 	settings.AssertNotCalled(t, "Set", mock.Anything, mock.Anything)
 
@@ -116,7 +123,11 @@ func TestAttendanceRoutes_AdminOnly(t *testing.T) {
 	w = call(http.MethodGet, tracksPath, admin, "")
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), `"tracks":[]`)
+	w = call(http.MethodPost, syncErrorsPath, admin, reportBody)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.JSONEq(t, `{"data":[],"total":0,"page":1,"limit":50,"error_type_counts":{}}`, w.Body.String())
 	settings.AssertExpectations(t)
+	syncErrors.AssertExpectations(t)
 	reports.AssertExpectations(t)
 	visitors.AssertExpectations(t)
 	tracks.AssertExpectations(t)
@@ -140,7 +151,7 @@ func adminRouter(t *testing.T, users provider.UserRepository, refreshTokens prov
 		func() provider.RefreshTokenRepository { return refreshTokens },
 		func() provider.VisitorTrackRepository { return new(providertest.VisitorTrackRepositoryMock) },
 		func() *adminapi.AdminAPI { return api },
-		func() *tracking.StudentTracker { return &tracking.StudentTracker{} },
+		func() *tracking.ERPSync { return &tracking.ERPSync{} },
 		func() *themeview.Service { return &themeview.Service{} },
 		func() *reportaggregator.Aggregator { return &reportaggregator.Aggregator{} },
 		func() *entity.FireAlarmState { return &entity.FireAlarmState{} },

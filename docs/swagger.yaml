@@ -218,6 +218,85 @@ definitions:
       late_arrivals:
         type: integer
     type: object
+  github_com_buzyka_imlate_internal_usecase_adminapi.ERPSyncErrorAdmin:
+    properties:
+      id:
+        format: uuid
+        type: string
+      username:
+        type: string
+    type: object
+  github_com_buzyka_imlate_internal_usecase_adminapi.ERPSyncErrorItem:
+    properties:
+      admin:
+        allOf:
+        - $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.ERPSyncErrorAdmin'
+        description: Admin is the admin or the terminal that recorded the scan, null
+          when unknown.
+      created_at:
+        type: string
+      erp_response:
+        type: string
+      erp_school_id:
+        type: string
+      erp_status_code:
+        description: ErpStatusCode and ErpResponse are the HTTP answer of iSAMS (max
+          16 KB), null when there was none.
+        type: integer
+      error_type:
+        enum:
+        - client_init
+        - connection
+        - periods_unavailable
+        - status_unavailable
+        - no_registration_period
+        - student_schedule_not_found
+        - rejected
+        - partial
+        - internal
+        type: string
+      id:
+        type: integer
+      message:
+        type: string
+      period_id:
+        description: PeriodID is the iSAMS registration period that failed, null when
+          no period was involved.
+        type: integer
+      signed_in:
+        type: boolean
+      source:
+        enum:
+        - kiosk
+        - manual
+        type: string
+      track_id:
+        type: integer
+      track_time:
+        type: string
+      visitor:
+        allOf:
+        - $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.ERPSyncErrorVisitor'
+        description: Visitor is null when the visitor was deleted.
+      visitor_id:
+        description: VisitorID is present also when the visitor was deleted.
+        type: integer
+    type: object
+  github_com_buzyka_imlate_internal_usecase_adminapi.ERPSyncErrorVisitor:
+    properties:
+      form_group:
+        type: string
+      id:
+        type: integer
+      is_student:
+        type: boolean
+      name:
+        type: string
+      surname:
+        type: string
+      year_group:
+        type: integer
+    type: object
   github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceFilters:
     properties:
       form_group:
@@ -255,6 +334,55 @@ definitions:
         - year_group
         - total_hours
         - total_clear_hours
+        type: string
+    type: object
+  github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsERPSyncErrorsFilter:
+    properties:
+      error_type:
+        items:
+          enum:
+          - client_init
+          - connection
+          - periods_unavailable
+          - status_unavailable
+          - no_registration_period
+          - student_schedule_not_found
+          - rejected
+          - partial
+          - internal
+          type: string
+        type: array
+      source:
+        items:
+          enum:
+          - kiosk
+          - manual
+          type: string
+        type: array
+      surname:
+        description: Surname filters by a case-insensitive part of the surname. Deleted
+          visitors are not found by surname.
+        maxLength: 64
+        type: string
+      visitor_id:
+        items:
+          type: integer
+        type: array
+    type: object
+  github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsERPSyncErrorsOrder:
+    properties:
+      direction:
+        description: Direction defaults to desc.
+        enum:
+        - asc
+        - desc
+        type: string
+      field:
+        description: Field defaults to created_at.
+        enum:
+        - created_at
+        - surname
+        - error_type
         type: string
     type: object
   github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsVisitsFilters:
@@ -420,6 +548,38 @@ definitions:
       welcome_duration_ms:
         type: integer
     type: object
+  github_com_buzyka_imlate_internal_usecase_tracking.SyncResult:
+    properties:
+      error_type:
+        description: ErrorType is present only when the status is failed.
+        enum:
+        - client_init
+        - connection
+        - periods_unavailable
+        - status_unavailable
+        - no_registration_period
+        - student_schedule_not_found
+        - rejected
+        - partial
+        - internal
+        type: string
+      log_id:
+        description: LogID is the entry in the sync error log. It is absent when the
+          entry could not be saved.
+        type: integer
+      message:
+        description: Message is a text for the user. It is present only when the status
+          is failed.
+        type: string
+      status:
+        description: Status is skipped for visitors who are not iSAMS students and
+          when the integration is off.
+        enum:
+        - ok
+        - failed
+        - skipped
+        type: string
+    type: object
   internal_http_controller_adminapi.AddKeyRequest:
     properties:
       key:
@@ -521,6 +681,11 @@ definitions:
     type: object
   internal_http_controller_adminapi.ManualTrackResponse:
     properties:
+      erp_sync:
+        allOf:
+        - $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_tracking.SyncResult'
+        description: ERPSync tells whether the scan was sent to iSAMS. The scan is
+          saved in any case.
       track_date:
         type: string
       track_type:
@@ -604,6 +769,55 @@ definitions:
           those created after the last school day.
         type: integer
       total_pages:
+        type: integer
+    type: object
+  internal_http_controller_adminapi.PostReportsERPSyncErrorsRequest:
+    properties:
+      filters:
+        $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsERPSyncErrorsFilter'
+      from:
+        description: From and To are days in the application timezone, both inclusive.
+          The range must not exceed 92 days.
+        example: "2026-12-01"
+        type: string
+      limit:
+        default: 50
+        description: Limit is the page size. Defaults to 50.
+        maximum: 500
+        minimum: 1
+        type: integer
+      order:
+        $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsERPSyncErrorsOrder'
+      page:
+        default: 1
+        description: Page is the 1-based page number. Defaults to 1.
+        maximum: 1000000
+        minimum: 1
+        type: integer
+      to:
+        example: "2026-12-31"
+        type: string
+    type: object
+  internal_http_controller_adminapi.PostReportsERPSyncErrorsResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.ERPSyncErrorItem'
+        type: array
+      error_type_counts:
+        additionalProperties:
+          type: integer
+        description: |-
+          ErrorTypeCounts covers the entries matching the other filters. It does not depend on the error_type
+          filter. Types without entries are left out.
+        type: object
+      limit:
+        type: integer
+      page:
+        type: integer
+      total:
+        description: Total is the number of entries matching all filters, including
+          error_type.
         type: integer
     type: object
   internal_http_controller_adminapi.PostReportsVisitsExportRequest:
@@ -1033,6 +1247,47 @@ paths:
       summary: Export attendance matrix as CSV
       tags:
       - admin-reports
+  /admin-api/reports/erp-sync-errors:
+    post:
+      consumes:
+      - application/json
+      description: Returns the scans that were saved but not (fully) sent to iSAMS,
+        newest first by default. Times are in the application timezone.
+      parameters:
+      - description: Search criteria
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_http_controller_adminapi.PostReportsERPSyncErrorsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.PostReportsERPSyncErrorsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Get the iSAMS sync error log
+      tags:
+      - admin-reports
   /admin-api/reports/visits:
     get:
       deprecated: true
@@ -1364,6 +1619,7 @@ paths:
       description: |-
         Manually records a visitor sign-in/sign-out event on behalf of a visitor by an admin.
         Used when a visitor forgot their key, lost it, or is otherwise unable to use it.
+        Once the scan is saved the answer is 200, even when it could not be sent to iSAMS: see `erp_sync`. Do not repeat such a request, it would record a second scan.
       parameters:
       - description: Track request
         in: body

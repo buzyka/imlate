@@ -8,26 +8,26 @@ import (
 )
 
 type RegistrationStatus struct {
-	SchoolID              string     `json:"schoolId"`
-	RegistrationPeriodID  int32      `json:"registrationPeriodId"`
+	SchoolID             string `json:"schoolId"`
+	RegistrationPeriodID int32  `json:"registrationPeriodId"`
 
-	IsRegistered          int32      `json:"isRegistered"`
-	IsPresent             bool       `json:"isPresent"`
-	IsLate                bool       `json:"isLate"`
-	IsOutOfSchool         bool       `json:"isOutOfSchool"`
-	IsFutureAbsence       bool       `json:"isFutureAbsence"`
+	IsRegistered    int32 `json:"isRegistered"`
+	IsPresent       bool  `json:"isPresent"`
+	IsLate          bool  `json:"isLate"`
+	IsOutOfSchool   bool  `json:"isOutOfSchool"`
+	IsFutureAbsence bool  `json:"isFutureAbsence"`
 
-	NumberOfMinutesLate   int32      `json:"numberOfMinutesLate"`
+	NumberOfMinutesLate int32 `json:"numberOfMinutesLate"`
 
-	LeavingOrLeftDateTime       *string 	 `json:"leavingOrLeftDateTime"`
+	LeavingOrLeftDateTime *string `json:"leavingOrLeftDateTime"`
 
-	PresentCodeID         *int32     `json:"presentCodeId"`
-	AbsenceCodeID         *int32     `json:"absenceCodeId"`
+	PresentCodeID *int32 `json:"presentCodeId"`
+	AbsenceCodeID *int32 `json:"absenceCodeId"`
 
-	RegistrationComment   *string    `json:"registrationComment"`
+	RegistrationComment *string `json:"registrationComment"`
 
-	AlertSent             bool       `json:"alertSent"`
-	ParentNotificationSent bool      `json:"parentNotificationSent"`
+	AlertSent              bool `json:"alertSent"`
+	ParentNotificationSent bool `json:"parentNotificationSent"`
 }
 
 type RegistrationStatusRequest struct {
@@ -62,7 +62,7 @@ func (c *Client) GetRegistrationStatusForStudent(studentSchoolID string, periodI
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("failed to get registration status: %s", resp.Status)
+		return nil, newAPIError("failed to get registration status", req, resp)
 	}
 	status := &RegistrationStatus{}
 	err = json.NewDecoder(resp.Body).Decode(status)
@@ -95,7 +95,7 @@ func (c *Client) PutRegistration(schoolID string, periodID int32, request Regist
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("failed to update registration status: %s", resp.Status)
+		return newAPIError("failed to update registration status", req, resp)
 	}
 	return nil
 }
