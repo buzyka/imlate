@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -114,18 +115,7 @@ func main() {
 	// Add Routes for swagger documentation
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerfiles.Handler))
 
-	// administration panel routes
-	adminHandler := func(ctx *gin.Context) {
-		ctx.File(filepath.Join(rootPath, "website", "admin", "index.html"))
-	}
-	r.GET("/admin", adminHandler)
-	r.GET("/admin/users", adminHandler)
-	r.GET("/admin/admin-users", adminHandler)
-	r.GET("/admin/login", adminHandler)
-	r.GET("/admin/settings", adminHandler)
-	r.GET("/admin/settings/", adminHandler)
-
-	r.Static("/admin/assets", filepath.Join(rootPath, "website", "admin", "assets"))
+	registerAdminPages(r, filepath.Join(rootPath, "website", "admin"))
 
 	searchController := &search.SearchController{}
 	container.MustFill(container.Global, searchController)
@@ -186,6 +176,27 @@ func waitForShutdown(srv *http.Server, stopCron cron.StopCronFunc, aggregator *r
 	}
 	stopCron()
 	aggregator.Stop()
+}
+
+// registerAdminPages serves the admin single-page app from adminDir. Its pages
+// exist only in the browser's router, so every unknown path under /admin/ gets
+// index.html: a reload or a bookmark of any page works, also of pages added
+// later. A missing asset stays 404, because HTML in place of a script or a
+// stylesheet would only hide the problem.
+func registerAdminPages(r *gin.Engine, adminDir string) {
+	index := filepath.Join(adminDir, "index.html")
+	r.GET("/admin", func(ctx *gin.Context) { ctx.File(index) })
+	r.Static("/admin/assets", filepath.Join(adminDir, "assets"))
+
+	r.NoRoute(func(ctx *gin.Context) {
+		method, path := ctx.Request.Method, ctx.Request.URL.Path
+		if method != http.MethodGet && method != http.MethodHead {
+			return
+		}
+		if strings.HasPrefix(path, "/admin/") && !strings.HasPrefix(path, "/admin/assets/") {
+			ctx.File(index)
+		}
+	})
 }
 
 func registerAdminRoutes(r *gin.Engine) {
