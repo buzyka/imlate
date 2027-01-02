@@ -10,6 +10,7 @@ import (
 	"github.com/buzyka/imlate/internal/domain/provider/providertest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 func boolPtr(b bool) *bool { return &b }
@@ -736,5 +737,23 @@ func TestGetPostReportsVisits_FormGroupFieldAndSort(t *testing.T) {
 	assert.Equal(t, strPtr("2 B"), resp.Data[0]["form_group"])
 	_, hasName := resp.Data[0]["name"]
 	assert.False(t, hasName)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetPostReportsVisits_StatusCounts(t *testing.T) {
+	counts := provider.VisitReportStatusCounts{SignedIn: 800, SignedOut: 200, NotSigned: 1000}
+	mockRepo := new(providertest.VisitDailyReportRepositoryMock)
+	mockRepo.On("GetVisitReport", mock.Anything, mock.Anything, mock.Anything).
+		Return(&provider.VisitReportResult{Total: 800, StatusCounts: counts}, nil)
+
+	api := &AdminAPI{VisitDailyReportRepo: mockRepo}
+	resp, err := api.GetPostReportsVisits(&PostReportsVisitsRequest{
+		From: "2026-04-01", To: "2026-04-01",
+		Filters: &PostReportsVisitsFilters{SignStatus: []string{"signed_in"}},
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, 800, resp.Total)
+	assert.Equal(t, counts, resp.StatusCounts)
 	mockRepo.AssertExpectations(t)
 }
