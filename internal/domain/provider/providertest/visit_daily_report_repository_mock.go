@@ -46,3 +46,11 @@ func (m *VisitDailyReportRepositoryMock) GetVisitReport(from, to time.Time, filt
 	}
 	return args.Get(0).(*provider.VisitReportResult), args.Error(1)
 }
+
+func (m *VisitDailyReportRepositoryMock) GetAttendanceReport(days []provider.SchoolDay, filter provider.VisitReportFilter) (*provider.AttendanceReport, error) {
+	args := m.Called(days, filter)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*provider.AttendanceReport), args.Error(1)
+}

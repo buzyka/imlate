@@ -319,3 +319,36 @@ func TestVisitsReportsPostHandler_SurnameFilter(t *testing.T) {
 		assert.Contains(t, w.Body.String(), "'surname' must not exceed 64 characters")
 	})
 }
+
+func TestAttendanceReportsPostHandler(t *testing.T) {
+	cases := []struct {
+		name     string
+		body     string
+		repoErr  error
+		wantCode int
+		wantBody string
+	}{
+		{name: "success", body: `{"from":"2026-09-01","to":"2026-09-01"}`, wantCode: http.StatusOK, wantBody: `"school_days":["2026-09-01"]`},
+		{name: "broken JSON", body: `{`, wantCode: http.StatusBadRequest, wantBody: "invalid request body"},
+		{name: "range too long", body: `{"from":"2026-01-01","to":"2026-09-01"}`, wantCode: http.StatusBadRequest, wantBody: "must not exceed 45 days"},
+		{name: "repository error", body: `{"from":"2026-09-01","to":"2026-09-01"}`, repoErr: errors.New("boom"), wantCode: http.StatusInternalServerError, wantBody: "boom"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mockRepo, controller := setupReportsTest()
+			settings := new(providertest.SettingsRepositoryMock)
+			settings.On("Get", mock.Anything).Return("", false, nil)
+			controller.AdminAPI.SettingsRepo = settings
+			mockRepo.On("GetAttendanceReport", mock.Anything, mock.Anything).Return(&provider.AttendanceReport{}, tc.repoErr)
+
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/admin-api/reports/attendance", strings.NewReader(tc.body))
+			c.Request.Header.Set("Content-Type", "application/json")
+			controller.AttendanceReportsPostHandler()(c)
+
+			assert.Equal(t, tc.wantCode, w.Code)
+			assert.Contains(t, w.Body.String(), tc.wantBody)
+		})
+	}
+}

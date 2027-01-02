@@ -3,8 +3,6 @@ package adminapi
 import (
 	"fmt"
 	"time"
-
-	"github.com/buzyka/imlate/internal/infrastructure/util"
 )
 
 const (
@@ -44,9 +42,8 @@ func (a *AdminAPI) UpdateAttendanceSettings(req *AttendanceSettings) (*Attendanc
 }
 
 // LateAfter returns the lateness threshold as the time elapsed since 00:00 on
-// the clock of the application timezone. Compare sign-ins with it through IsLate
-// rather than in SQL: login_time is stored in UTC, and its offset from the
-// application timezone changes with daylight saving time.
+// the clock of the application timezone. newSchoolDay turns it into an exact
+// moment, which is what sign-in times stored in UTC must be compared with.
 func (a *AdminAPI) LateAfter() (time.Duration, error) {
 	settings, err := a.GetAttendanceSettings()
 	if err != nil {
@@ -55,23 +52,11 @@ func (a *AdminAPI) LateAfter() (time.Duration, error) {
 	return parseLateAfter(settings.LateAfter)
 }
 
-// IsLate reports whether the first sign-in of a day is strictly after the
-// threshold. login may be in any timezone, including UTC as read from the
-// database: it is converted to the application timezone first.
-func IsLate(login time.Time, lateAfter time.Duration) bool {
-	return timeOfDay(util.InAppLocal(login)) > lateAfter
-}
-
-func timeOfDay(t time.Time) time.Duration {
-	hour, minute, second := t.Clock()
-	return time.Duration(hour)*time.Hour + time.Duration(minute)*time.Minute + time.Duration(second)*time.Second
-}
-
 // parseLateAfter accepts strictly HH:MM. time.Parse alone would also accept "9:15".
 func parseLateAfter(value string) (time.Duration, error) {
 	t, err := time.Parse(lateAfterLayout, value)
 	if err != nil || len(value) != len(lateAfterLayout) {
 		return 0, fmt.Errorf("invalid late_after value %q", value)
 	}
-	return timeOfDay(t), nil
+	return time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute, nil
 }

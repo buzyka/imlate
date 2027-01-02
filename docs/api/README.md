@@ -89,8 +89,8 @@ All under `/admin-api/*`. Require a valid JWT token with `admin` role.
 
 `late_after` is one school-wide threshold for students and staff. The first sign-in of the day is late
 when its time is strictly after the threshold; signing in exactly at `09:00:00` is not late. The
-threshold is in the application timezone (`APP_LOCAL_TIMEZONE`). Sign-in times are stored in UTC and
-converted to that timezone before the comparison, so daylight saving time is taken into account.
+threshold is in the application timezone (`APP_LOCAL_TIMEZONE`). Sign-in times are stored in UTC, so
+the threshold is converted to UTC separately for each day, which takes daylight saving time into account.
 
 **Reports and Tracking**
 
@@ -98,7 +98,20 @@ converted to that timezone before the comparison, so daylight saving time is tak
 |--------|------|-------------|
 | `GET` | `/admin-api/reports/visits` | Paginated attendance report with filters (deprecated, use `POST`) |
 | `POST` | `/admin-api/reports/visits` | Paginated attendance report with multi-value filters, surname search, sorting and `status_counts` totals that ignore the `sign_status` filter |
+| `POST` | `/admin-api/reports/attendance` | Attendance matrix: one row per visitor, one cell per school day, plus totals |
 | `POST` | `/admin-api/track/visit` | Manual sign-in/out on behalf of a visitor |
+
+Attendance matrix rules:
+
+- School days are the weekdays of the range (max 45 days) up to and including today. There is no
+  holiday calendar, so holidays count as absences.
+- Cell states: `completed`, `late` (first sign-in after `late_after`), `signed_in` (today only: on time and
+  still inside) and `absent`. An `absent` cell has only `date` and `state`.
+- `hours` is the time from the first to the last scan, `clear_hours` excludes the breaks. Both are `null`
+  for a visitor who is still inside today; `hours` is also `null` after a single scan.
+- Days before the visitor was created are left out. Visitors created before this column existed have no
+  creation date and get all days.
+- `per_day` and `summary` cover all visitors matching the filters, not only the current page.
 
 **Fire Alarm**
 

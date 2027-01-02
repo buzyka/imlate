@@ -136,6 +136,126 @@ definitions:
       version:
         type: string
     type: object
+  github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceDay:
+    properties:
+      check_in:
+        description: CheckIn and CheckOut are HH:MM in the application timezone. CheckOut
+          is null when the last scan was a sign-in.
+        example: "08:41"
+        type: string
+      check_out:
+        example: "16:07"
+        type: string
+      clear_hours:
+        description: ClearHours is the time inside without the breaks. Null while
+          still inside today.
+        example: 5.4
+        type: number
+      date:
+        example: "2026-08-31"
+        type: string
+      hours:
+        description: Hours is the time from the first to the last scan. Null after
+          a single scan and while still inside today.
+        example: 7.4
+        type: number
+      state:
+        description: |-
+          State is signed_in only for today: on time and still inside. An absent day has only date and state;
+          the other fields are left out.
+        enum:
+        - completed
+        - late
+        - signed_in
+        - absent
+        type: string
+    type: object
+  github_com_buzyka_imlate_internal_usecase_adminapi.AttendancePerDay:
+    properties:
+      date:
+        example: "2026-08-31"
+        type: string
+      present:
+        type: integer
+    type: object
+  github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceRow:
+    properties:
+      days:
+        description: Days has one entry per school day, without the days before the
+          visitor was created.
+        items:
+          $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceDay'
+        type: array
+      form_group:
+        type: string
+      is_student:
+        type: boolean
+      name:
+        type: string
+      surname:
+        type: string
+      total_clear_hours:
+        type: number
+      total_hours:
+        description: |-
+          TotalHours and TotalClearHours are summed in minutes and rounded once, so they can differ
+          slightly from the sum of the rounded daily values.
+        type: number
+      visitor_id:
+        type: integer
+      year_group:
+        type: integer
+    type: object
+  github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceSummary:
+    properties:
+      absences:
+        type: integer
+      avg_clear_hours_per_day:
+        type: number
+      avg_hours_per_day:
+        type: number
+      late_arrivals:
+        type: integer
+    type: object
+  github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceFilters:
+    properties:
+      form_group:
+        description: FormGroup filters by class (e.g. "2 B"). Values are trimmed;
+          blank values are ignored.
+        items:
+          type: string
+        type: array
+      is_student:
+        type: boolean
+      surname:
+        description: Surname filters by a case-insensitive part of the surname. Must
+          not exceed 64 characters.
+        maxLength: 64
+        type: string
+      year_group:
+        items:
+          type: integer
+        type: array
+    type: object
+  github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceOrder:
+    properties:
+      direction:
+        description: Direction defaults to asc.
+        enum:
+        - asc
+        - desc
+        type: string
+      field:
+        description: Field defaults to surname.
+        enum:
+        - surname
+        - name
+        - form_group
+        - year_group
+        - total_hours
+        - total_clear_hours
+        type: string
+    type: object
   github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsVisitsFilters:
     properties:
       form_group:
@@ -373,6 +493,63 @@ definitions:
     properties:
       message:
         type: string
+    type: object
+  internal_http_controller_adminapi.PostReportsAttendanceRequest:
+    properties:
+      filters:
+        $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceFilters'
+      from:
+        description: From and To are inclusive dates (YYYY-MM-DD). The range must
+          not exceed 45 days.
+        example: "2026-08-31"
+        type: string
+      limit:
+        description: Limit is the number of visitors per page. Defaults to 20 when
+          omitted or 0 or less; must not exceed 200.
+        maximum: 200
+        type: integer
+      order:
+        $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceOrder'
+      page:
+        description: Page is the 1-based page number. Values of 0 or less fall back
+          to 1; must not exceed 1000000.
+        maximum: 1000000
+        type: integer
+      to:
+        example: "2026-09-06"
+        type: string
+    type: object
+  internal_http_controller_adminapi.PostReportsAttendanceResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceRow'
+        type: array
+      days_covered:
+        type: integer
+      limit:
+        type: integer
+      page:
+        type: integer
+      per_day:
+        description: PerDay and Summary cover all visitors matching the filters, not
+          only this page.
+        items:
+          $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.AttendancePerDay'
+        type: array
+      school_days:
+        description: SchoolDays lists the weekdays of the range up to and including
+          today.
+        items:
+          type: string
+        type: array
+      summary:
+        $ref: '#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceSummary'
+      total:
+        description: Total is the number of visitors matching the filters.
+        type: integer
+      total_pages:
+        type: integer
     type: object
   internal_http_controller_adminapi.PostReportsVisitsRequest:
     properties:
@@ -678,6 +855,48 @@ paths:
       summary: Set fire alarm status
       tags:
       - admin-fire-alarm
+  /admin-api/reports/attendance:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Returns one row per visitor with a cell for every school day of the range, plus totals for all visitors matching the filters.
+        School days are the weekdays up to and including today. There is no holiday calendar, so holidays count as absences.
+      parameters:
+      - description: Search criteria
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_http_controller_adminapi.PostReportsAttendanceRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.PostReportsAttendanceResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.AuthErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_http_controller_adminapi.ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      summary: Get attendance matrix
+      tags:
+      - admin-reports
   /admin-api/reports/visits:
     get:
       deprecated: true

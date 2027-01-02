@@ -162,6 +162,69 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin-api/reports/attendance": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "description": "Returns one row per visitor with a cell for every school day of the range, plus totals for all visitors matching the filters.\nSchool days are the weekdays up to and including today. There is no holiday calendar, so holidays count as absences.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-reports"
+                ],
+                "summary": "Get attendance matrix",
+                "parameters": [
+                    {
+                        "description": "Search criteria",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.PostReportsAttendanceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.PostReportsAttendanceResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.AuthErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_http_controller_adminapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin-api/reports/visits": {
             "get": {
                 "security": [
@@ -1790,6 +1853,161 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceDay": {
+            "type": "object",
+            "properties": {
+                "check_in": {
+                    "description": "CheckIn and CheckOut are HH:MM in the application timezone. CheckOut is null when the last scan was a sign-in.",
+                    "type": "string",
+                    "example": "08:41"
+                },
+                "check_out": {
+                    "type": "string",
+                    "example": "16:07"
+                },
+                "clear_hours": {
+                    "description": "ClearHours is the time inside without the breaks. Null while still inside today.",
+                    "type": "number",
+                    "example": 5.4
+                },
+                "date": {
+                    "type": "string",
+                    "example": "2026-08-31"
+                },
+                "hours": {
+                    "description": "Hours is the time from the first to the last scan. Null after a single scan and while still inside today.",
+                    "type": "number",
+                    "example": 7.4
+                },
+                "state": {
+                    "description": "State is signed_in only for today: on time and still inside. An absent day has only date and state;\nthe other fields are left out.",
+                    "type": "string",
+                    "enum": [
+                        "completed",
+                        "late",
+                        "signed_in",
+                        "absent"
+                    ]
+                }
+            }
+        },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.AttendancePerDay": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string",
+                    "example": "2026-08-31"
+                },
+                "present": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceRow": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "description": "Days has one entry per school day, without the days before the visitor was created.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceDay"
+                    }
+                },
+                "form_group": {
+                    "type": "string"
+                },
+                "is_student": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "surname": {
+                    "type": "string"
+                },
+                "total_clear_hours": {
+                    "type": "number"
+                },
+                "total_hours": {
+                    "description": "TotalHours and TotalClearHours are summed in minutes and rounded once, so they can differ\nslightly from the sum of the rounded daily values.",
+                    "type": "number"
+                },
+                "visitor_id": {
+                    "type": "integer"
+                },
+                "year_group": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceSummary": {
+            "type": "object",
+            "properties": {
+                "absences": {
+                    "type": "integer"
+                },
+                "avg_clear_hours_per_day": {
+                    "type": "number"
+                },
+                "avg_hours_per_day": {
+                    "type": "number"
+                },
+                "late_arrivals": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceFilters": {
+            "type": "object",
+            "properties": {
+                "form_group": {
+                    "description": "FormGroup filters by class (e.g. \"2 B\"). Values are trimmed; blank values are ignored.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "is_student": {
+                    "type": "boolean"
+                },
+                "surname": {
+                    "description": "Surname filters by a case-insensitive part of the surname. Must not exceed 64 characters.",
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "year_group": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceOrder": {
+            "type": "object",
+            "properties": {
+                "direction": {
+                    "description": "Direction defaults to asc.",
+                    "type": "string",
+                    "enum": [
+                        "asc",
+                        "desc"
+                    ]
+                },
+                "field": {
+                    "description": "Field defaults to surname.",
+                    "type": "string",
+                    "enum": [
+                        "surname",
+                        "name",
+                        "form_group",
+                        "year_group",
+                        "total_hours",
+                        "total_clear_hours"
+                    ]
+                }
+            }
+        },
         "github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsVisitsFilters": {
             "type": "object",
             "properties": {
@@ -2135,6 +2353,80 @@ const docTemplate = `{
             "properties": {
                 "message": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_http_controller_adminapi.PostReportsAttendanceRequest": {
+            "type": "object",
+            "properties": {
+                "filters": {
+                    "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceFilters"
+                },
+                "from": {
+                    "description": "From and To are inclusive dates (YYYY-MM-DD). The range must not exceed 45 days.",
+                    "type": "string",
+                    "example": "2026-08-31"
+                },
+                "limit": {
+                    "description": "Limit is the number of visitors per page. Defaults to 20 when omitted or 0 or less; must not exceed 200.",
+                    "type": "integer",
+                    "maximum": 200
+                },
+                "order": {
+                    "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.PostReportsAttendanceOrder"
+                },
+                "page": {
+                    "description": "Page is the 1-based page number. Values of 0 or less fall back to 1; must not exceed 1000000.",
+                    "type": "integer",
+                    "maximum": 1000000
+                },
+                "to": {
+                    "type": "string",
+                    "example": "2026-09-06"
+                }
+            }
+        },
+        "internal_http_controller_adminapi.PostReportsAttendanceResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceRow"
+                    }
+                },
+                "days_covered": {
+                    "type": "integer"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "per_day": {
+                    "description": "PerDay and Summary cover all visitors matching the filters, not only this page.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.AttendancePerDay"
+                    }
+                },
+                "school_days": {
+                    "description": "SchoolDays lists the weekdays of the range up to and including today.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "summary": {
+                    "$ref": "#/definitions/github_com_buzyka_imlate_internal_usecase_adminapi.AttendanceSummary"
+                },
+                "total": {
+                    "description": "Total is the number of visitors matching the filters.",
+                    "type": "integer"
+                },
+                "total_pages": {
+                    "type": "integer"
                 }
             }
         },
